@@ -64,6 +64,9 @@ try {
   a.page.on('pageerror', (e) => seen.push(`pageerror: ${e.message}`));
   a.page.on('response', (r) => { if (r.url().includes('ep_solid_snapshot')) seen.push(`${r.status()} ${r.url()}`); });
   await a.page.locator('iframe[name=ace_outer]').waitFor({timeout: 20000});
+  await a.page.waitForSelector('#editorcontainer.initialized', {timeout: 20000}); // typing before this is lost
+  const popup = a.page.locator('button:has-text("I\'ve saved it")'); // Etherpad's one-time pad-deletion-token popup takes focus
+  if (await popup.first().isVisible()) await popup.first().click();
   await type(a.page, 'hello from alice');
   await pause(500);
   check((await body(a.page)).includes('hello from alice'), 'a member signs in with her WebID and edits');
@@ -78,7 +81,7 @@ try {
 
   // Snapshots: the toolbar button, then the timer. The pod is read with the owner's session.
   const dismiss = a.page.locator('button:has-text("I\'ve saved it")'); // Etherpad's one-time pad-deletion-token popup
-  if (await dismiss.count()) await dismiss.click();
+  if (await dismiss.first().isVisible()) await dismiss.first().click();
   const podFile = async () => {
     const r = await owner.fetch(cast.coll.pod + 'pads/gate.md');
     return r.ok ? r.text() : null;
@@ -91,9 +94,11 @@ try {
     }
     return ok;
   };
+  await pause(2000); // let the changeset reach the server: a save reads the server's copy
   await a.page.locator('li[data-key=solidPadSave]').click();
   check(await toast(/Saved/), 'the toolbar button says it saved');
   const saved = await podFile();
+  if (!saved || !saved.includes('from alice')) console.log('  file was:', JSON.stringify(saved && saved.slice(0, 400)));
   check(!!saved && saved.includes('from alice') && saved.startsWith('---\nsource:'), 'the snapshot is on the collective pod as Markdown with a header');
   await pause(5500); // the button is throttled per pad
   await a.page.locator('li[data-key=solidPadSave]').click();
