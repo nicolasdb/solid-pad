@@ -1,0 +1,10 @@
+{
+  "name": "ep_solid_oidc",
+  "version": "0.1.0",
+  "description": "Etherpad authentication against a Solid-OIDC provider: the WebID is the username. A fork of ep_openid_connect that reads the id_token instead of a userinfo endpoint.",
+  "main": "index.js",
+  "license": "MIT",
+  "repository": {"type": "git", "url": "https://github.com/nicolasdb/solid-pad.git", "directory": "plugins/ep_solid_oidc"},
+  "dependencies": {"ajv": "^8.20.0", "openid-client": "^6.9.1", "undici": "^8.14.0"},
+  "engines": {"node": ">=22.0.0"}
+}

@@ -1,0 +1,81 @@
+'use strict';
+/**
+ * settings.json, rendered from the environment at every container start. Never edited by hand
+ * (same idea as solid-css-overlay `start/describe.js`): a setting that matters for access is
+ * either set here, from a variable that must be present, or it is Etherpad's own default.
+ *
+ * Fails with the NAME of what is missing, and never prints a secret.
+ *
+ * Settings and why (docs/reference/settings.md):
+ *  - requireAuthentication + requireAuthorization: the roster gate (ep_solid_collective) only
+ *    runs when both are true.
+ *  - no anonymous pads, no IP logging, trustProxy behind Caddy.
+ *  - `users` holds only the local admin; WebIDs are added to it at runtime by ep_solid_oidc, and
+ *    "admin"/"guest" are prohibited as usernames there.
+ *  - `/admin` and the HTTP API are blocked at the gateway, not here (Etherpad always authorizes
+ *    static content and API endpoints; docs/explanation/threat-model.md).
+ */
+const fs = require('node:fs');
+
+const REQUIRED = [
+  'PUBLIC_URL', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
+  'COLLECTIVE_CONFIG_URL', 'AGENT_CLIENT_ID', 'AGENT_CLIENT_SECRET', 'ADMIN_PASSWORD',
+];
+
+const renderSettings = (env) => {
+  const missing = REQUIRED.filter((k) => !env[k]);
+  if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
+  const url = new URL(env.PUBLIC_URL);
+  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
+    throw new Error('PUBLIC_URL must be https (only localhost may use http)');
+  }
+  if (env.ADMIN_PASSWORD.length < 16) throw new Error('ADMIN_PASSWORD must have at least 16 characters');
+  const num = (k, d) => (env[k] ? Number(env[k]) : d);
+  return {
+    title: env.PAD_TITLE || 'Pad',
+    publicURL: env.PUBLIC_URL,
+    ip: '0.0.0.0',
+    port: 9001,
+    trustProxy: env.TRUST_PROXY !== 'false',
+    skinName: env.SKIN_NAME || 'colibris',
+    requireAuthentication: true,
+    requireAuthorization: true,
+    editOnly: false,
+    disableIPlogging: true,
+    showSettingsInAdminPage: false,
+    updateCheck: false,
+    dbType: env.DB_TYPE || 'sqlite',
+    dbSettings: JSON.parse(env.DB_SETTINGS || '{"filename": "/opt/etherpad-lite/var/etherpad.db"}'),
+    users: {admin: {password: env.ADMIN_PASSWORD, is_admin: true}},
+    ep_solid_oidc: {
+      issuer: env.OIDC_ISSUER,
+      client_id: env.OIDC_CLIENT_ID,
+      client_secret: env.OIDC_CLIENT_SECRET,
+      base_url: env.PUBLIC_URL,
+      scope: ['openid', 'webid'],
+    },
+    ep_solid_collective: {
+      config_url: env.COLLECTIVE_CONFIG_URL,
+      ...(env.COLLECTIVE_IRI ? {collective_iri: env.COLLECTIVE_IRI} : {}),
+      agent: {
+        client_id: env.AGENT_CLIENT_ID,
+        client_secret: env.AGENT_CLIENT_SECRET,
+        oidc_issuer: env.AGENT_OIDC_ISSUER || env.OIDC_ISSUER,
+      },
+      ttl_seconds: num('ROSTER_TTL_SECONDS', 60),
+      stale_seconds: num('ROSTER_STALE_SECONDS', 600),
+    },
+  };
+};
+
+if (require.main === module) {
+  const out = process.argv[2] || '/opt/etherpad-lite/settings.json';
+  try {
+    fs.writeFileSync(out, JSON.stringify(renderSettings(process.env), null, 2), {mode: 0o600});
+  } catch (err) {
+    console.error(`solid-pad: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+module.exports = {renderSettings, REQUIRED};

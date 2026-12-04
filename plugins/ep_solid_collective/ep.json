@@ -1,0 +1,12 @@
+{
+  "parts": [
+    {
+      "name": "main",
+      "hooks": {
+        "loadSettings": "ep_solid_collective/index:loadSettings",
+        "authorize": "ep_solid_collective/index:authorize",
+        "handleMessage": "ep_solid_collective/index:handleMessage"
+      }
+    }
+  ]
+}

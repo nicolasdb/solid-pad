@@ -1,0 +1,10 @@
+{
+  "name": "ep_solid_collective",
+  "version": "0.1.0",
+  "description": "Etherpad access gate: only the WebIDs listed on a Solid collective's roster (membres.ttl) may enter. The roster is read from the collective's pod with the collective agent's credentials.",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "repository": {"type": "git", "url": "https://github.com/nicolasdb/solid-pad.git", "directory": "plugins/ep_solid_collective"},
+  "dependencies": {"@inrupt/solid-client-authn-node": "^5.0.3", "n3": "^2.0.0"},
+  "engines": {"node": ">=22.0.0"}
+}
