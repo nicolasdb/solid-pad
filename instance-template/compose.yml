@@ -1,0 +1,21 @@
+# One pad per collective. Copy this folder to the server (e.g. /srv/pad-<collective>/), fill .env,
+# then `docker compose up -d`. Routing is the gateway's (mapsofmaking/vps-infra,
+# gateway/sites/pad-<collective>.caddy: instance-template/Caddyfile.example).
+services:
+  pad:
+    image: ghcr.io/nicolasdb/solid-pad:${PAD_TAG:?set PAD_TAG in .env, e.g. sha-<commit>}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Set by the image's skin: the default look. A vertical's skin is mounted by the override.
+      SKIN_NAME: solid-pad
+    volumes:
+      # Etherpad's database. Back it up (docs/how-to/back-up.md): pads live here unencrypted.
+      - pad-data:/opt/etherpad-lite/var
+    networks: [proxy]
+    # Never published on a host port: only the gateway reaches it.
+volumes:
+  pad-data:
+networks:
+  proxy:
+    external: true

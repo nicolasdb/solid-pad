@@ -1,0 +1,42 @@
+/*
+ * Etherpad (colibris, v3.3.22) variable  ←  solid-kit slot. The only place the two meet.
+ *
+ * Colibris's four "tones" are semantic, not literal, so they map to slots by role and follow
+ * every theme: super-light = the elevated surface, light = the recessed surface, dark = the
+ * secondary text, super-dark = the primary text.
+ */
+:root {
+  --super-light-color: var(--surface-elevated);
+  --light-color:       var(--surface-recessed);
+  --middle-color:      var(--border);
+  --dark-color:        var(--text-secondary);
+  --super-dark-color:  var(--text-primary);
+
+  --primary-color:     var(--accent);
+  --text-color:        var(--text-primary);
+  --text-soft-color:   var(--text-secondary);
+  --border-color:      var(--border);
+  --bg-color:          var(--surface-elevated);
+  --bg-soft-color:     var(--surface-recessed);
+  --main-font-family:  var(--font-body);
+
+  /* Etherpad's newer tokens (popups, home page, menus). */
+  --etherpad-color:      var(--accent);
+  --etherpad-color-dark: var(--text-secondary);
+  --etherpad-border:     var(--border);
+  --ep-color:            var(--accent);
+  --muted-text:          var(--text-tertiary);
+  --muted-border:        var(--border);
+  --muted-background:    var(--surface-recessed);
+
+  --scrollbar-bg:    var(--surface-recessed);
+  --scrollbar-track: var(--surface-elevated);
+  --scrollbar-thumb: var(--text-tertiary);
+}
+
+body { background-color: var(--surface); }
+
+/* Controls outline themselves at 3:1 (the skin slot --border-control). */
+input[type="text"], input[type="password"], input[type="email"], textarea, select {
+  border-color: var(--border-control);
+}

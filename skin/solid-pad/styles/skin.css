@@ -1,0 +1,105 @@
+/*
+ * skin.css — solid-kit's default slots, for the pad.
+ *
+ * This is the DEFAULT look. A collective's vertical replaces this one file at deploy time with
+ * its own `skins/kit/skin.css` (mapsofmaking/design-system), mounted over this path, with its
+ * fonts mounted at ../fonts/skin/ (design-system ADR 011; docs/how-to/mount-a-skin.md).
+ * Nothing else changes: pad.css maps these slots onto Etherpad's variables.
+ *
+ * Values copied from solid-kit via mapsofmaking/mom-home src/styles/theme.css (kit commit
+ * f880797): daylight, ink and contrast, the COMPLETE slot set in every theme, plus the skin
+ * slot --border-control (WCAG 1.4.11: outlines of controls reach 3:1).
+ * Check: `npm run audit` (scripts/audit-skin.mjs, a copy of the kit's skin audit).
+ *
+ * Not mapped, on purpose: any `state-*`, `know-*` token or green. They carry meaning elsewhere
+ * in the family (how alive a space is, what a mark says about knowledge).
+ * Fonts: system stacks, so no font file is needed; a vertical's skin brings its own.
+ * Themes: v1 shows light only (ADR 008: light is the default for everyone); dark and contrast
+ * are complete so a later first-paint script in pad.js can switch with [data-theme].
+ */
+
+:root {
+  --font-display: Georgia, "Times New Roman", serif;
+  --font-heading: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body:    system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono:    ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --border-width: 1px;
+}
+
+/* ---- Daylight (default) ---- */
+:root {
+  --surface:          #f6f4ef;
+  --surface-elevated: #fbfaf7;
+  --surface-recessed: #f0ede4;
+  --text-primary:   #26241f;
+  --text-secondary: #5c5647;
+  --text-tertiary:  #6d6757;
+  --border:         #e7e2d6;
+  --border-subtle:  #efece3;
+  --border-control: #857f70;
+  --selection:      #dfe9e2;
+  --accent:          #3d6b52;
+  --accent-contrast: #ffffff;
+  --accent-soft:     #eef3ef;
+  --accent-line:     #b8ccbf;
+  --warn:      #b5722a;
+  --warn-soft: #faf3e6;
+  --warn-line: #e3c9a3;
+  --danger:      #a33227;
+  --danger-soft: #f9ecea;
+  --code-bg: #f0ede4;
+  color-scheme: light;
+}
+
+/* ---- Dark: an explicit choice only ---- */
+:root[data-theme="dark"] {
+  --surface:          #12140f;
+  --surface-elevated: #1b1e17;
+  --surface-recessed: #0d0f0b;
+  --text-primary:   #eceadf;
+  --text-secondary: #b8b3a3;
+  --text-tertiary:  #9a9585;
+  --border:         rgba(255, 255, 255, 0.09);
+  --border-subtle:  rgba(255, 255, 255, 0.05);
+  --border-control: #7d7868;
+  --selection:      rgba(143, 185, 138, 0.25);
+  --accent:          #8fb98a;
+  --accent-contrast: #12140f;
+  --accent-soft:     rgba(143, 185, 138, 0.14);
+  --accent-line:     rgba(143, 185, 138, 0.4);
+  --warn:      #d99a55;
+  --warn-soft: rgba(217, 154, 85, 0.13);
+  --warn-line: rgba(217, 154, 85, 0.35);
+  --danger:      #e0827a;
+  --danger-soft: rgba(224, 130, 122, 0.13);
+  --code-bg: #0d0f0b;
+  color-scheme: dark;
+}
+
+/* ---- High contrast: AAA text, 3:1 lines ---- */
+:root[data-theme="contrast"] {
+  --surface:          #fbfaf7;
+  --surface-elevated: #ffffff;
+  --surface-recessed: #efece3;
+  --text-primary:   #1a1814;
+  --text-secondary: #3a362d;
+  --text-tertiary:  #433e33;
+  --border:         #7a7466;
+  --border-subtle:  #8a8475;
+  --border-control: #5f594b;
+  --selection:      #c9dccf;
+  --accent:          #28493a;
+  --accent-contrast: #ffffff;
+  --accent-soft:     #e3ece6;
+  --accent-line:     #4f7a62;
+  --warn:      #6e4210;
+  --warn-soft: #faf3e6;
+  --warn-line: #a8691f;
+  --danger:      #7a2018;
+  --danger-soft: #f9ecea;
+  --code-bg: #efece3;
+  color-scheme: light;
+}

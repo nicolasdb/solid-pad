@@ -64,6 +64,14 @@ try {
   await pause(500);
   check((await body(a.page)).includes('hello from alice'), 'a member signs in with her WebID and edits');
 
+  if (process.env.SHOTS) { // look at it: the skin is judged by eye as well as by the audit
+    await a.page.screenshot({path: `${process.env.SHOTS}/pad-desktop.png`});
+    await a.page.setViewportSize({width: 390, height: 780});
+    await pause(800);
+    await a.page.screenshot({path: `${process.env.SHOTS}/pad-phone.png`});
+    await a.page.setViewportSize({width: 1280, height: 720});
+  }
+
   const m = await signInAndOpen(browser, 'mallory', 'gate');
   const text = await m.page.innerText('body').catch(() => '');
   check(/Forbidden/i.test(text) && (await m.page.locator('iframe[name=ace_outer]').count()) === 0, 'an outsider who signs in is refused');

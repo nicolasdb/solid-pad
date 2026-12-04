@@ -11,7 +11,8 @@
   "scripts": {
     "test": "vitest run",
     "test:pods": "vitest run -c vitest.pods.config.mjs",
-    "verify": "npm test"
+    "verify": "npm test && npm run audit",
+    "audit": "node scripts/audit-skin.mjs"
   },
   "devDependencies": {
     "@inrupt/solid-client-authn-node": "^5.0.3",

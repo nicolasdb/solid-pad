@@ -1,0 +1,11 @@
+/*
+ * The pad page. Only MAPPING: Etherpad's own colibris variables are set from the kit's slots.
+ * The structure, layout and components are colibris's, imported unchanged, so Etherpad's
+ * stylesheets are never forked and an Etherpad bump costs nothing here unless a variable moves
+ * (pinned: v3.3.22; variable names listed in docs/spike.md).
+ *
+ * Order matters: colibris first (it declares the defaults), the kit's slots, then the mapping.
+ */
+@import url("../colibris/pad.css");
+@import url("./styles/skin.css");
+@import url("./map.css");
