@@ -30,6 +30,9 @@ const renderSettings = (env) => {
     throw new Error('PUBLIC_URL must be https (only localhost may use http)');
   }
   if (env.ADMIN_PASSWORD.length < 16) throw new Error('ADMIN_PASSWORD must have at least 16 characters');
+  if (env.SHARE_WITH_MEMBERS !== 'false' && !(env.COLLECTIVE_OWNER_WEBIDS || '').trim()) {
+    throw new Error('COLLECTIVE_OWNER_WEBIDS is required (the humans who keep Control of pads/), or set SHARE_WITH_MEMBERS=false');
+  }
   const num = (k, d) => (env[k] ? Number(env[k]) : d);
   return {
     title: env.PAD_TITLE || 'Pad',
@@ -62,6 +65,11 @@ const renderSettings = (env) => {
       idle_seconds: num('SNAPSHOT_IDLE_SECONDS', 300),
       max_wait_seconds: num('SNAPSHOT_MAX_WAIT_SECONDS', 1800),
       include_saved_by: env.SNAPSHOT_SAVED_BY === 'true',
+      // pads/.acl follows the roster: Read for each member, Control for these humans and the agent.
+      share_with_members: env.SHARE_WITH_MEMBERS !== 'false',
+      acl_owners: (env.COLLECTIVE_OWNER_WEBIDS || '').split(',').map((x) => x.trim()).filter(Boolean),
+      acl_sync_seconds: num('ACL_SYNC_SECONDS', 60),
+      ...(env.COLLECTIVE_IRI ? {collective_iri: env.COLLECTIVE_IRI} : {}),
       agent: {
         client_id: env.AGENT_CLIENT_ID,
         client_secret: env.AGENT_CLIENT_SECRET,

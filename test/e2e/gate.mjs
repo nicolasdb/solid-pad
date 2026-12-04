@@ -100,6 +100,9 @@ try {
   const saved = await podFile();
   if (!saved || !saved.includes('from alice')) console.log('  file was:', JSON.stringify(saved && saved.slice(0, 400)));
   check(!!saved && saved.includes('from alice') && saved.startsWith('---\nsource:'), 'the snapshot is on the collective pod as Markdown with a header');
+  const readAs = async (who) => { const s = new Session(); await s.login({clientId: cast[who].id, clientSecret: cast[who].secret, oidcIssuer: CSS}); const r = await s.fetch(cast.coll.pod + 'pads/gate.md'); await s.logout(); return r.status; };
+  for (let i = 0; i < 20 && (await readAs('alice')) !== 200; i++) await pause(1000); // the ACL follows the roster within a few seconds
+  check((await readAs('alice')) === 200 && (await readAs('mallory')) === 403, 'a member can read the snapshot on the pod, an outsider cannot');
   await pause(5500); // the button is throttled per pad
   await a.page.locator('li[data-key=solidPadSave]').click();
   check(await toast(/Already saved/), 'a second press with no change writes nothing');

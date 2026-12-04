@@ -5,8 +5,17 @@ const {renderSettings, REQUIRED} = createRequire(import.meta.url)('./render-sett
 const env = {
   PUBLIC_URL: 'https://pad.example.org', OIDC_ISSUER: 'https://pod.example.org/', OIDC_CLIENT_ID: 'c', OIDC_CLIENT_SECRET: 's',
   COLLECTIVE_CONFIG_URL: 'https://pod.example.org/coll/config.ttl', AGENT_CLIENT_ID: 'a', AGENT_CLIENT_SECRET: 'b',
-  ADMIN_PASSWORD: 'x'.repeat(20),
+  ADMIN_PASSWORD: 'x'.repeat(20), COLLECTIVE_OWNER_WEBIDS: 'https://pod.example.org/coll/profile/card#me',
 };
+
+describe('renderSettings: sharing', () => {
+  it('needs a human owner for pads/ unless sharing is off', () => {
+    const {COLLECTIVE_OWNER_WEBIDS: _, ...rest} = env;
+    expect(() => renderSettings(rest)).toThrow(/COLLECTIVE_OWNER_WEBIDS/);
+    expect(renderSettings({...rest, SHARE_WITH_MEMBERS: 'false'}).ep_solid_snapshot.share_with_members).toBe(false);
+    expect(renderSettings(env).ep_solid_snapshot.acl_owners).toEqual(['https://pod.example.org/coll/profile/card#me']);
+  });
+});
 
 describe('renderSettings', () => {
   it('turns authentication and authorization on, and logs no IPs', () => {

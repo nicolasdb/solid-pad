@@ -103,7 +103,7 @@ export const createCast = async (base) => {
   await put(owner, p + 'config.ttl.acl', acl(p + 'config.ttl', false, [[cast.coll.webId, ['Read', 'Write', 'Control']], ['*', ['Read']]]));
   await put(owner, p + 'membres.ttl', rosterTtl([cast.alice.webId, cast.oriane.webId]));
   await put(owner, p + 'membres.ttl.acl', acl(p + 'membres.ttl', false, [[cast.coll.webId, ['Read', 'Write', 'Control']], [cast.agent.webId, ['Read']]]));
-  // pads/: the agent writes it (phase 3). Members get Read per WebID in phase 4 (plugins/ep_solid_snapshot/lib/acl).
+  // pads/: the owner creates the folder and its first .acl (docs/how-to/set-up-a-pad.md); from then on the agent keeps it in step with the roster.
   await put(owner, p + 'pads/.acl', acl(p + 'pads/', true, [[cast.coll.webId, ['Read', 'Write', 'Control']], [cast.agent.webId, ['Read', 'Write', 'Control']]]));
   cast.owner = owner;
   return cast;

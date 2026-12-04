@@ -14,11 +14,14 @@ const {findPodRoot} = require('./lib/podRoot');
 const {createTarget} = require('./lib/target');
 const {createSnapshotter} = require('./lib/snapshot');
 const {createScheduler} = require('./lib/scheduler');
+const {createRoster} = require('./lib/roster');
+const {createAclSync} = require('./lib/acl');
 
 let settings = null;
 let logger = console;
 let snapshotter = null; // set once the pod root is known
 let scheduler = null;
+let aclTimer = null;
 let setup = null; // promise of the lazy set-up
 const lastButton = new Map(); // padId -> ms, so a held button is not a flood of PUTs
 
@@ -56,6 +59,19 @@ const configure = async (s) => {
     logger,
   });
   logger.info(`ep_solid_snapshot: writing to ${target.container}`);
+
+  // Sharing: pads/.acl follows the roster (lib/acl.js). One failed run is logged and tried again.
+  if (s.share_with_members !== false) {
+    const roster = createRoster({
+      fetch: agent.fetch, configUrl: s.config_url, collectiveIri: s.collective_iri,
+      ttlMs: (s.roster_ttl_seconds ?? 60) * 1000, staleMs: (s.roster_stale_seconds ?? 600) * 1000, logger,
+    });
+    const sync = createAclSync({fetch: agent.fetch, target, agentWebId: await agent.webId(), owners: s.acl_owners || [], roster, logger});
+    const tick = () => sync.run().catch((err) => logger.error(`ep_solid_snapshot: sharing: ${err.message}`));
+    tick();
+    aclTimer = setInterval(tick, (s.acl_sync_seconds ?? 60) * 1000);
+    if (aclTimer.unref) aclTimer.unref();
+  }
 };
 
 const ready = () => {
@@ -79,7 +95,7 @@ exports.padUpdate = async (hookName, {pad}) => {
   try { await ready(); scheduler.touch(pad.id); } catch (err) { logger.error(`ep_solid_snapshot: ${err.message}`); }
 };
 
-exports.shutdown = async () => { if (scheduler) await scheduler.flush(); };
+exports.shutdown = async () => { clearInterval(aclTimer); if (scheduler) await scheduler.flush(); };
 
 exports.expressCreateServer = (hookName, {app}) => {
   app.post('/ep_solid_snapshot/save/:padId', async (req, res) => {
