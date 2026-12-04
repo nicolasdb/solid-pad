@@ -17,7 +17,7 @@ npm run test:pods   # throwaway CSS 7 + a cast (test/pods/); PODS_PORT to change
 npm run verify      # tests
 ```
 
-`test/e2e/gate.mjs` drives a real Etherpad and a browser (`scripts/smoke.sh`).
+`scripts/smoke.sh` runs a real Etherpad and a browser (`test/e2e/gate.mjs`) against a throwaway CSS; it needs a pinned Etherpad checkout and Node 24 (see its header).
 
 ### Verification has three layers, and they do not overlap
 
@@ -40,6 +40,9 @@ Etherpad 3.x needs **Node >= 24**. Unset `https_proxy`/`http_proxy` for it (it i
 - **One write target**: the collective's pod. Any other URL is refused in code and tested.
 - **Secrets only in `.env`**, never in settings files, logs or errors. `settings.json` is rendered at start by `start/render-settings.js`; never edit it by hand.
 - **A skin is a mount, not a rebuild** (design-system ADR 011). `state-*` and `green` tokens are protected meaning; never map them to a slot.
+- **Sharing is the roster's mirror**: `pads/.acl` is written only by `lib/acl.js` (conditional, refuses what it cannot represent, a human owner keeps Control). Do not add a second writer.
+- `ep_solid_snapshot/lib/{collective,roster,agent}.js` are copies of `ep_solid_collective/lib`; `copies.test.js` keeps them equal.
+- **Plugin edits and Etherpad**: a path install of the same version keeps the old copy; delete `src/plugin_packages/.versions/<name>@*` first (smoke.sh does).
 - **Copied code names its source commit** (kit ADR 004): `lib/collective.js` is solid-backoffice `3147a0c`.
 - The Etherpad HTTP API and `/admin` are always "authorized" by Etherpad; the gateway must block them.
 - Comments saying what went wrong before are the most valuable content here. Keep them.
