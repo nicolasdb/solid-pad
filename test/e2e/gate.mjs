@@ -67,8 +67,12 @@ try {
   await a.page.waitForSelector('#editorcontainer.initialized', {timeout: 20000}); // typing before this is lost
   const popup = a.page.locator('button:has-text("I\'ve saved it")'); // Etherpad's one-time pad-deletion-token popup takes focus
   if (await popup.first().isVisible()) await popup.first().click();
-  await type(a.page, 'hello from alice');
-  await pause(500);
+  // The first keystrokes are sometimes lost while the editor settles (seen 1 run in 8, in the
+  // test only): type again if they did not land.
+  for (let attempt = 0; attempt < 3 && !(await body(a.page)).includes('hello from alice'); attempt++) {
+    await type(a.page, 'hello from alice');
+    for (let i = 0; i < 12 && !(await body(a.page)).includes('hello from alice'); i++) await pause(250);
+  }
   check((await body(a.page)).includes('hello from alice'), 'a member signs in with her WebID and edits');
 
   if (process.env.SHOTS) { // look at it: the skin is judged by eye as well as by the audit

@@ -2,6 +2,8 @@
 # The whole thing, on one machine: a throwaway Community Solid Server with a cast, a stock
 # Etherpad checkout with our plugins and skin, and a browser run (test/e2e/gate.mjs).
 # Layer 2 of the verification in CLAUDE.md. Needs:
+#   IMAGE         optional: a built image (docker build -t solid-pad:dev .) to run instead of a checkout;
+#                 then ETHERPAD_DIR and NODE24 are not needed (host networking, so localhost works)
 #   ETHERPAD_DIR  a checkout of ether/etherpad-lite at the pinned tag, `pnpm install` done
 #   NODE24        directory holding a Node >= 24 `node` (Etherpad 3 refuses Node 22)
 #   CHROMIUM      optional: a Chrome/Chromium binary for Playwright
@@ -9,8 +11,10 @@
 #   SHOTS         optional: a directory for desktop and phone screenshots
 # Leaves the CSS and Etherpad stopped. Output: one ok/FAIL line per check.
 set -eu
-: "${ETHERPAD_DIR:?checkout of etherpad-lite}"
-: "${NODE24:?directory with node >= 24}"
+if [ -z "${IMAGE:-}" ]; then
+  : "${ETHERPAD_DIR:?checkout of etherpad-lite (or set IMAGE to test the built image)}"
+  : "${NODE24:?directory with node >= 24}"
+fi
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 pad=http://localhost:9001; css=http://localhost:3456
@@ -30,6 +34,18 @@ for _ in $(seq 120); do [ -s "$work/cast.json" ] && break; sleep 1; done
 eval "$(scripts/register-oidc-client.sh "$css" "$pad")"
 cast() { node -e "const c=require('$work/cast.json');console.log(c.$1)"; }
 
+if [ -n "${IMAGE:-}" ]; then
+  [ -z "${MOUNT_SKIN:-}" ] || skin_mounts="-v $MOUNT_SKIN/skins/kit/skin.css:/opt/etherpad-lite/src/static/skins/solid-pad/styles/skin.css:ro -v $MOUNT_SKIN/tokens/fonts:/opt/etherpad-lite/src/static/skins/solid-pad/fonts/skin:ro"
+  # shellcheck disable=SC2086
+  docker run -d --rm --name solid-pad-smoke --network host ${skin_mounts:-} \
+    -e PUBLIC_URL=$pad -e OIDC_ISSUER="$css/" -e OIDC_CLIENT_ID=$OIDC_CLIENT_ID -e OIDC_CLIENT_SECRET=$OIDC_CLIENT_SECRET \
+    -e COLLECTIVE_CONFIG_URL="$css/coll/config.ttl" -e AGENT_CLIENT_ID=$(cast agent.id) -e AGENT_CLIENT_SECRET=$(cast agent.secret) \
+    -e ADMIN_PASSWORD=0123456789abcdef0123 -e SKIN_NAME=solid-pad -e COLLECTIVE_OWNER_WEBIDS=$(cast coll.webId) -e ACL_SYNC_SECONDS=2 \
+    -e ROSTER_TTL_SECONDS=2 -e ROSTER_STALE_SECONDS=1 -e SNAPSHOT_IDLE_SECONDS=2 -e SNAPSHOT_MAX_WAIT_SECONDS=10 \
+    "$IMAGE" >/dev/null
+  trap 'docker rm -f solid-pad-smoke >/dev/null 2>&1 || true; cleanup' EXIT INT TERM
+  for _ in $(seq 120); do curl -s -o /dev/null "$pad/" && break; sleep 1; done
+else
 cd "$ETHERPAD_DIR"
 export PATH="$NODE24:$PATH"
 # A path install of the SAME version keeps the copy it made before (src/plugin_packages/.versions/),
@@ -53,6 +69,7 @@ DB_SETTINGS="{\"filename\":\"$work/pad.sqlite\"}" \
   node "$here/start/render-settings.js" "$ETHERPAD_DIR/settings.json"
 pnpm run prod >"$work/etherpad.log" 2>&1 & pad_pid=$!
 for _ in $(seq 120); do curl -s -o /dev/null "$pad/" && break; sleep 1; done
+fi
 
 cd "$here"
 CAST="$work/cast.json" PAD=$pad CSS="$css/" node test/e2e/gate.mjs

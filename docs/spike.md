@@ -1,6 +1,6 @@
 # Phase 0 spike: what was verified, and what it changed
 
-Run on 2026-12-04 against Community Solid Server 7.3.1 (in a temp dir, `file` storage) and Etherpad 3.3.22, from source, with `ep_openid_connect` 3.0.64 and a throwaway `ep_spike` plugin that logged hook calls. Docker had no daemon in the authoring environment, so the Dockerfile is written from Etherpad's own and **has not been built** (see the open items).
+Run on 2026-12-04 against Community Solid Server 7.3.1 (in a temp dir, `file` storage) and Etherpad 3.3.22, from source, with `ep_openid_connect` 3.0.64 and a throwaway `ep_spike` plugin that logged hook calls. The Docker daemon could be started late in the work; the image was then built and smoke-tested (see the open items).
 
 ## Verified
 
@@ -33,5 +33,5 @@ Compared on the same pad (a paragraph, a link, a nested bullet list; `scripts/sm
 
 ## Not settled
 
-- **The Docker image build** and a smoke run of the container.
+- ~~The Docker image build~~: built and smoke-tested on 2026-12-04 (`IMAGE=solid-pad:dev scripts/smoke.sh`, 10/10 six runs in a row). Needed `--network host` and the proxy build args in the authoring sandbox; the in-container `pnpm install` stalls without them. On a normal host a plain `docker build .` should do (not tried there).
 - CSS behaviour **without** the `webid` scope; a provider other than CSS.
