@@ -59,6 +59,10 @@ try {
   await pause(ttl + 500);
 
   const a = await signInAndOpen(browser, 'alice', 'gate');
+  const seen = [];
+  a.page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) seen.push(`${m.type()}: ${m.text()}`); });
+  a.page.on('pageerror', (e) => seen.push(`pageerror: ${e.message}`));
+  a.page.on('response', (r) => { if (r.url().includes('ep_solid_snapshot')) seen.push(`${r.status()} ${r.url()}`); });
   await a.page.locator('iframe[name=ace_outer]').waitFor({timeout: 20000});
   await type(a.page, 'hello from alice');
   await pause(500);
@@ -70,6 +74,57 @@ try {
     await pause(800);
     await a.page.screenshot({path: `${process.env.SHOTS}/pad-phone.png`});
     await a.page.setViewportSize({width: 1280, height: 720});
+  }
+
+  // Snapshots: the toolbar button, then the timer. The pod is read with the owner's session.
+  const dismiss = a.page.locator('button:has-text("I\'ve saved it")'); // Etherpad's one-time pad-deletion-token popup
+  if (await dismiss.count()) await dismiss.click();
+  const podFile = async () => {
+    const r = await owner.fetch(cast.coll.pod + 'pads/gate.md');
+    return r.ok ? r.text() : null;
+  };
+  const toast = async (re) => {
+    const ok = await a.page.locator('.gritter-item').filter({hasText: re}).first().waitFor({timeout: 10000}).then(() => true, () => false);
+    if (!ok) {
+      console.log('  toasts seen:', JSON.stringify(await a.page.locator('.gritter-item').allInnerTexts()), '\n  page said:', JSON.stringify(seen.filter((x) => !/Could not find string/.test(x)).slice(-8)));
+      if (process.env.SHOTS) await a.page.screenshot({path: `${process.env.SHOTS}/button-fail.png`});
+    }
+    return ok;
+  };
+  await a.page.locator('li[data-key=solidPadSave]').click();
+  check(await toast(/Saved/), 'the toolbar button says it saved');
+  const saved = await podFile();
+  check(!!saved && saved.includes('from alice') && saved.startsWith('---\nsource:'), 'the snapshot is on the collective pod as Markdown with a header');
+  await pause(5500); // the button is throttled per pad
+  await a.page.locator('li[data-key=solidPadSave]').click();
+  check(await toast(/Already saved/), 'a second press with no change writes nothing');
+  await type(a.page, ' and a later edit');
+  const waited = Date.now();
+  let later = null;
+  while (Date.now() - waited < 20000 && !(later = await podFile())?.includes('a later edit')) await pause(500);
+  check(!!later && later.includes('a later edit'), 'the timer saves an edited pad after it has been idle');
+
+  if (process.env.SHOTS) { // a formatted pad for the Turndown / ep_markdown comparison (docs/spike.md)
+    await type(a.page, '');
+    const k = a.page.keyboard;
+    await k.press('Control+End'); await k.press('Enter');
+    await k.press('Control+b'); await k.type('bold words'); await k.press('Control+b'); await k.type(' then '); await k.press('Control+i'); await k.type('italic'); await k.press('Control+i');
+    await k.press('Enter');
+    await a.page.locator('.buttonicon-insertunorderedlist').first().click();
+    await k.type('first item'); await k.press('Enter'); await k.type('second item'); await k.press('Tab'); await k.press('Enter'); await k.press('Enter');
+    await pause(1500);
+    await a.page.locator('li[data-key=solidPadSave]').click();
+    await pause(6000);
+    later = await podFile();
+  }
+
+  if (process.env.SHOTS) { // how both Markdown routes fare on formatting: Turndown (ours) against ep_markdown
+    const html = await (await a.page.request.get(`${PAD}/p/gate/export/html`)).text();
+    const md = await (await a.page.request.get(`${PAD}/p/gate/export/markdown`)).text();
+    const {writeFileSync} = await import('node:fs');
+    writeFileSync(`${process.env.SHOTS}/export.html`, html);
+    writeFileSync(`${process.env.SHOTS}/ep_markdown.md`, md);
+    writeFileSync(`${process.env.SHOTS}/turndown.md`, later ?? '');
   }
 
   const m = await signInAndOpen(browser, 'mallory', 'gate');

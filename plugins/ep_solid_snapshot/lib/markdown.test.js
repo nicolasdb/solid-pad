@@ -1,0 +1,39 @@
+import {describe, it, expect} from 'vitest';
+import {htmlToMarkdown, header} from './markdown';
+
+describe('htmlToMarkdown (Etherpad getHTML shapes)', () => {
+  it('headings, bold, italic, strike, links', () => {
+    const md = htmlToMarkdown('<h1>Title</h1>Some <strong>bold</strong>, <em>it</em> and <del>gone</del> <a href="https://x.example/">link</a><br><br>Next');
+    expect(md).toContain('# Title');
+    expect(md).toContain('**bold**');
+    expect(md).toContain('*it*');
+    expect(md).toContain('~~gone~~');
+    expect(md).toContain('[link](https://x.example/)');
+  });
+  it('bullet and numbered lists, nested', () => {
+    const md = htmlToMarkdown('<ul class="bullet"><li>a</li><ul class="bullet"><li>b</li></ul></ul><ol class="number"><li>one</li><li>two</li></ol>');
+    expect(md).toMatch(/^- a$/m);
+    expect(md).toMatch(/^1\. one$/m);
+    expect(md).toMatch(/^2\. two$/m);
+  });
+  it('keeps underlined text as plain text and ends with one newline', () => {
+    expect(htmlToMarkdown('<u>under</u>')).toBe('under\n');
+  });
+  it('does not pass HTML through', () => {
+    expect(htmlToMarkdown('<script>alert(1)</script>text')).not.toMatch(/<script>/);
+  });
+});
+
+describe('header', () => {
+  const base = {source: 'https://pad.example/p/x', revision: 7, saved: '2026-12-04T16:00:00.000Z'};
+  it('says where it came from and which revision, as YAML', () => {
+    expect(header(base)).toBe('---\nsource: "https://pad.example/p/x"\nrevision: 7\nsaved: "2026-12-04T16:00:00.000Z"\n---\n');
+  });
+  it('writes saved-by only when given', () => {
+    expect(header(base)).not.toContain('saved-by');
+    expect(header({...base, savedBy: 'https://a.example/p#me'})).toContain('saved-by: "https://a.example/p#me"');
+  });
+  it('quotes a value that would break the YAML', () => {
+    expect(header({...base, source: 'x"\nevil: yes'})).toContain('source: "x\\"\\nevil: yes"');
+  });
+});

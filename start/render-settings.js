@@ -54,6 +54,20 @@ const renderSettings = (env) => {
       base_url: env.PUBLIC_URL,
       scope: ['openid', 'webid'],
     },
+    ep_solid_snapshot: {
+      config_url: env.COLLECTIVE_CONFIG_URL,
+      public_url: env.PUBLIC_URL,
+      ...(env.COLLECTIVE_WEBID ? {collective_webid: env.COLLECTIVE_WEBID} : {}),
+      pads_path: env.PADS_PATH || 'pads/',
+      idle_seconds: num('SNAPSHOT_IDLE_SECONDS', 300),
+      max_wait_seconds: num('SNAPSHOT_MAX_WAIT_SECONDS', 1800),
+      include_saved_by: env.SNAPSHOT_SAVED_BY === 'true',
+      agent: {
+        client_id: env.AGENT_CLIENT_ID,
+        client_secret: env.AGENT_CLIENT_SECRET,
+        oidc_issuer: env.AGENT_OIDC_ISSUER || env.OIDC_ISSUER,
+      },
+    },
     ep_solid_collective: {
       config_url: env.COLLECTIVE_CONFIG_URL,
       ...(env.COLLECTIVE_IRI ? {collective_iri: env.COLLECTIVE_IRI} : {}),

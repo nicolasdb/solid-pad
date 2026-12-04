@@ -15,6 +15,7 @@ WORKDIR /opt/etherpad-lite
 # (`--path` takes one plugin per call: found in the spike.)
 RUN pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_oidc \
  && pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_collective \
+ && pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_snapshot \
  && cp -r /opt/solid-pad/skin/solid-pad src/static/skins/solid-pad
 
 ENV NODE_ENV=production

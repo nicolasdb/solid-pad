@@ -22,8 +22,16 @@ Run on 2026-12-04 against Community Solid Server 7.3.1 (in a temp dir, `file` st
 3. **Etherpad sets a global undici `ProxyAgent` from `https_proxy`/`http_proxy` and ignores `NO_PROXY`.** On a host with such a proxy, OIDC discovery against `localhost` fails with "unexpected HTTP response status code". Unset them for the Etherpad process (a VPS normally has none).
 4. The Etherpad update check logs a (harmless) error when it cannot reach the network; `updateCheck: false` is set in the rendered settings.
 
+5. **Re-installing a plugin by path keeps the old copy** (same version): `src/plugin_packages/.versions/<name>@<version>` is reused, so edits silently do not run. `scripts/smoke.sh` removes the copies first. Bump the version, or remove the copy, when developing against a long-lived Etherpad.
+6. **Toolbar buttons need `data-type="button"`** on the `<li>`, or Etherpad never binds the click (`pad_editbar.ts` `ToolbarItem.bind`). Its icon font has no "save" glyph: the button carries an inline SVG.
+7. **CSS 7 writes no `pim:storage` into a new profile**, and `profile/` answers 401 to anyone but the owner, so walking up from the WebID document ends at once. The pod root is found by walking up from the collective's `config.ttl` instead (public, at the pod root). `pim:storage` is still preferred when a profile has it. `lib/podRoot.js`.
+8. **Linking a second WebID to a CSS account needs a proof**: the first `POST` answers 400 with a token to write into the WebID document as `solid:oidcIssuerRegistrationToken`, then the second `POST` succeeds (`test/pods/cast.mjs`, `createAgent`).
+
+## Phase 3 decision: Markdown by Turndown, not ep_markdown
+
+Compared on the same pad (a paragraph, a link, a nested bullet list; `scripts/smoke.sh` with `SHOTS`): both turn the list and the link into Markdown. `ep_markdown` pads every paragraph with three blank lines, leaves a stray empty bullet at the end of a list and indents with three spaces; Turndown over Etherpad's own `getHTML` is clean and is one dependency we control (and unit-test). Turndown stays. Not compared: bold and italic in a browser run (the keystrokes did not apply in the test), covered by unit tests on `<strong>`/`<em>`/`<del>` only.
+
 ## Not settled
 
-- **ep_markdown vs getHTML + Turndown**: not compared yet; decided in Phase 3 on a representative pad. Default stays Turndown.
 - **The Docker image build** and a smoke run of the container.
 - CSS behaviour **without** the `webid` scope; a provider other than CSS.

@@ -11,3 +11,7 @@ Each blocker met while building solid-pad, how it was solved, and whether it car
 | 5 | Unreadable roster must not mean "open". | `createRoster`: unreadable = deny; bounded stale copy (TTL 60 s + 10 min). | **Yes**, same module. |
 | 6 | Etherpad ignores `NO_PROXY` once `https_proxy` is set. | Unset in the process. | Check the equivalent for HedgeDoc's backend. |
 | 7 | Plugin install mechanics differ by Etherpad major (pnpm, one `--path` per call). | Sequential installs in the Dockerfile. | No: HedgeDoc has no plugins. |
+| 8 | The pod root cannot be read off a URL, and CSS gives no `pim:storage`; `profile/` is private. | Walk up from the collective's `config.ttl` with the agent (first `pim:Storage` wins). | **Yes**: any sidecar writing Markdown to the pod needs it. |
+| 9 | Getting the text out as Markdown. | Turndown over Etherpad's `getHTML`. | **No, and that is the point**: HedgeDoc's note IS Markdown, so a sidecar reads it by API and writes it; only the pod writer (`lib/snapshot.js`, `lib/target.js`) carries over. |
+| 10 | "Never write to a member's pod" must be enforced. | `lib/target.js`: the only URL builder, refuses anything outside `<pod>/pads/` (tested with `..`, `%2e%2e`, hosts, absolute URLs). | **Yes**, verbatim. |
+| 11 | Creating the collective agent on CSS (a second WebID in the collective's pod). | Link it to the collective's account; CSS asks for a verification token in the WebID document. | **Yes**: the same agent serves the bridge. |
