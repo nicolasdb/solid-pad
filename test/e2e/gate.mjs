@@ -44,9 +44,9 @@ const owner = new Session();
 await owner.login({clientId: cast.coll.id, clientSecret: cast.coll.secret, oidcIssuer: CSS});
 const putRoster = async (...webIds) => {
   const members = webIds.map((w) => `<${w}>`).join(', ');
-  const res = await owner.fetch(cast.coll.pod + 'membres.ttl', {
+  const res = await owner.fetch(cast.coll.pod + 'collective/members.ttl', {
     method: 'PUT', headers: {'Content-Type': 'text/turtle'},
-    body: `@prefix foaf: <http://xmlns.com/foaf/0.1/>.\n${members ? `<config.ttl#spike> foaf:member ${members}.` : ''}`,
+    body: `@prefix foaf: <http://xmlns.com/foaf/0.1/>.\n${members ? `<../collective.ttl#spike> foaf:member ${members}.` : ''}`,
   });
   if (!res.ok) throw new Error(`roster PUT ${res.status}`);
 };
@@ -87,7 +87,7 @@ try {
   const dismiss = a.page.locator('button:has-text("I\'ve saved it")'); // Etherpad's one-time pad-deletion-token popup
   if (await dismiss.first().isVisible()) await dismiss.first().click();
   const podFile = async () => {
-    const r = await owner.fetch(cast.coll.pod + 'pads/gate.md');
+    const r = await owner.fetch(cast.coll.pod + 'collective/snapshots/pad/gate.md');
     return r.ok ? r.text() : null;
   };
   const toast = async (re) => {
@@ -104,7 +104,7 @@ try {
   const saved = await podFile();
   if (!saved || !saved.includes('from alice')) console.log('  file was:', JSON.stringify(saved && saved.slice(0, 400)));
   check(!!saved && saved.includes('from alice') && saved.startsWith('---\nsource:'), 'the snapshot is on the collective pod as Markdown with a header');
-  const readAs = async (who) => { const s = new Session(); await s.login({clientId: cast[who].id, clientSecret: cast[who].secret, oidcIssuer: CSS}); const r = await s.fetch(cast.coll.pod + 'pads/gate.md'); await s.logout(); return r.status; };
+  const readAs = async (who) => { const s = new Session(); await s.login({clientId: cast[who].id, clientSecret: cast[who].secret, oidcIssuer: CSS}); const r = await s.fetch(cast.coll.pod + 'collective/snapshots/pad/gate.md'); await s.logout(); return r.status; };
   for (let i = 0; i < 20 && (await readAs('alice')) !== 200; i++) await pause(1000); // the ACL follows the roster within a few seconds
   check((await readAs('alice')) === 200 && (await readAs('mallory')) === 403, 'a member can read the snapshot on the pod, an outsider cannot');
   await pause(5500); // the button is throttled per pad
@@ -148,7 +148,7 @@ try {
   await pause(ttl + 500);
   await type(a.page, ' AFTER-REMOVAL');
   await pause(1500);
-  const check2 = await owner.fetch(cast.coll.pod + 'membres.ttl');
+  const check2 = await owner.fetch(cast.coll.pod + 'collective/members.ttl');
   const reread = await signInAndOpen(browser, 'alice', 'gate');
   const readText = await reread.page.innerText('body').catch(() => '');
   check(/Forbidden/i.test(readText), 'a removed member is refused on the next page load');

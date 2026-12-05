@@ -37,7 +37,7 @@ const configure = async (s) => {
   // The pod root is asked of the server, never read off a URL (lib/podRoot.js says how and why).
   const podRoot = await findPodRoot({webId: s.collective_webid, url: s.config_url, fetch: agent.fetch});
   if (!podRoot) throw new Error(`could not find the collective's pod root (profile ${s.collective_webid || '-'}, config ${s.config_url})`);
-  const target = createTarget({podRoot, padsPath: s.pads_path || 'pads/'});
+  const target = createTarget({podRoot, padsPath: s.pads_path || 'collective/snapshots/pad/'});
   const ep = etherpad();
   snapshotter = createSnapshotter({
     fetch: agent.fetch,
@@ -60,8 +60,8 @@ const configure = async (s) => {
   });
   logger.info(`ep_solid_snapshot: writing to ${target.container}`);
 
-  // Sharing: pads/.acl follows the roster (lib/acl.js). One failed run is logged and tried again.
-  if (s.share_with_members !== false) {
+  // Sharing: the snapshot folder's .acl follows the roster (lib/acl.js). One failed run is logged and tried again.
+  if (s.share_with_members === true) {
     const roster = createRoster({
       fetch: agent.fetch, configUrl: s.config_url, collectiveIri: s.collective_iri,
       ttlMs: (s.roster_ttl_seconds ?? 60) * 1000, staleMs: (s.roster_stale_seconds ?? 600) * 1000, logger,

@@ -9,13 +9,20 @@
  *  - The roster is read with the AGENT's fetch: members and applicants may not be able to read it.
  *  - A good roster is kept for `ttlMs`, and, if the pod is down, for at most `staleMs` more.
  *    So an outage does not lock everyone out at once, and a removed person is not let in for long.
+ *  - MEMBERSHIP IS A HANDSHAKE (solid-kit ADR 006): listed on the roster AND the person's own profile
+ *    says `org:memberOf` the collective. Whoever leaves removes that line and is out at the next
+ *    check, before the roster is even edited. Asked only when `profileFetch` is given (the
+ *    sharing sync needs the roster alone); an unreadable profile means NOT a member. The profile
+ *    is fetched with `profileFetch`, which must NOT carry the agent's token: it goes to the
+ *    member's own server.
  *  - One refresh at a time: a burst of sockets must not become a burst of pod reads.
  */
-const {parseCollectiveConfig, parseRoster} = require('./collective');
+const {resolveCollective, parseRoster, parseMemberOf} = require('./collective');
 
-const createRoster = ({fetch, configUrl, collectiveIri, ttlMs = 60_000, staleMs = 600_000,
+const createRoster = ({fetch, profileFetch, configUrl, collectiveIri, ttlMs = 60_000, staleMs = 600_000,
   now = Date.now, logger = console}) => {
-  let good = null; // {members: Set, at: number}
+  let good = null; // {members: Set, group: string, at: number}
+  const handshakes = new Map(); // webId -> {ok: boolean, at: number}
   let inflight = null;
 
   const read = async (url) => {
@@ -25,10 +32,10 @@ const createRoster = ({fetch, configUrl, collectiveIri, ttlMs = 60_000, staleMs 
   };
 
   const refresh = async () => {
-    // The config is read every refresh, not once: its roster address may move.
-    const config = parseCollectiveConfig(await read(configUrl), configUrl, collectiveIri);
+    // The description is read every refresh, not once: its roster address may move.
+    const config = await resolveCollective(read, configUrl, collectiveIri);
     const members = new Set(parseRoster(await read(config.roster), config.roster, config.group));
-    good = {members, at: now()};
+    good = {members, group: config.group, at: now()};
     return good;
   };
 
@@ -48,13 +55,30 @@ const createRoster = ({fetch, configUrl, collectiveIri, ttlMs = 60_000, staleMs 
     }
   };
 
+  /** The person's half: their profile names the collective. Kept `ttlMs`; a failure is not kept. */
+  const handshake = async (webId) => {
+    const hit = handshakes.get(webId);
+    if (hit && now() - hit.at < ttlMs) return hit.ok;
+    try {
+      const res = await profileFetch(webId.split('#')[0], {headers: {Accept: 'text/turtle'}});
+      if (!res.ok) throw new Error(`answered ${res.status}`);
+      const ok = parseMemberOf(await res.text(), webId.split('#')[0], webId, good.group);
+      handshakes.set(webId, {ok, at: now()});
+      return ok;
+    } catch (err) {
+      logger.warn(`ep_solid_collective: profile of ${webId} unreadable (${err.message}); not a member`);
+      return false;
+    }
+  };
+
   return {
     current,
-    /** True only when the roster was read and lists the WebID. */
+    /** True only when the roster was read and lists the WebID (and, when asked, the profile agrees). */
     isMember: async (webId) => {
       if (typeof webId !== 'string' || !webId) return false;
       const members = await current();
-      return members != null && members.has(webId);
+      if (members == null || !members.has(webId)) return false;
+      return profileFetch ? handshake(webId) : true;
     },
   };
 };

@@ -1,7 +1,8 @@
 'use strict';
-// Copied from ep_solid_collective/lib/collective.js (plugins are separate packages; test/copies.test.js keeps them equal).
 /**
- * A collective's `config.ttl` and `membres.ttl`, read for ONE question: who is on the roster.
+ * A collective's `collective.ttl` and its roster, read for ONE question: who is on the roster.
+ * (solid-kit ADR 006 §10: `<pod>/collective.ttl#<name>` is the description, `collective/members.ttl`
+ * the roster. The old `config.ttl` is only a forwarding note, `owl:sameAs`, and is never required.)
  *
  * COPIED, NOT PACKAGED (solid-kit ADR 004) from solid-backoffice `src/lib/collective.ts`
  * (`parseCollectiveConfig`, `parseRoster`), commit 3147a0c, cut down to what a pad needs: the
@@ -21,6 +22,8 @@ const NS = {
   foaf: 'http://xmlns.com/foaf/0.1/',
   sc: 'https://w3id.org/solid-collective/vocab#',
   hsLegacy: 'https://pod.nicolasdb.eu/hyperscope/vocab#',
+  org: 'http://www.w3.org/ns/org#',
+  owl: 'http://www.w3.org/2002/07/owl#',
 };
 
 const parse = (turtle, base) => new Parser({baseIRI: base}).parse(turtle);
@@ -67,4 +70,36 @@ const parseCollectiveConfig = (turtle, configUrl, expected) => {
 const parseRoster = (turtle, rosterUrl, group) =>
   objectsOf(parse(turtle, rosterUrl), group, NS.foaf + 'member');
 
-module.exports = {NS, parseCollectiveConfig, parseRoster};
+/**
+ * The collective's description, found from the address a person was given.
+ *
+ *  - `url` may carry the collective's IRI as its fragment (`…/collective.ttl#openfab`); an explicit
+ *    `expected` wins.
+ *  - An OLD link (`…/config.ttl#openfab`) still resolves: if the document declares no collective
+ *    but says `<#name> owl:sameAs <…/collective.ttl#name>`, the forwarding is followed ONCE.
+ *    A forwarding note that is gone (404) is not our problem: the new address is the one to give.
+ *
+ * @param {(url: string) => Promise<string>} read fetches a document's Turtle, or throws
+ */
+const resolveCollective = async (read, url, expected) => {
+  const wanted = expected || (url.includes('#') ? url : undefined);
+  const docUrl = url.split('#')[0];
+  const turtle = await read(docUrl);
+  try {
+    return parseCollectiveConfig(turtle, docUrl, wanted);
+  } catch (err) {
+    const from = wanted || undefined;
+    const quads = (() => { try { return parse(turtle, docUrl); } catch (e) { return []; } })();
+    const forwards = quads.filter((q) => q.predicate.value === NS.owl + 'sameAs' && (!from || q.subject.value === from));
+    if (forwards.length !== 1) throw err;
+    const target = forwards[0].object.value;
+    if (target.split('#')[0] === docUrl) throw err; // forwards to itself: no loop
+    return parseCollectiveConfig(await read(target.split('#')[0]), target.split('#')[0], target);
+  }
+};
+
+/** True when the WebID's profile says it is `org:memberOf` the group: the person's half of the handshake. */
+const parseMemberOf = (turtle, profileUrl, webId, group) =>
+  objectsOf(parse(turtle, profileUrl), webId, NS.org + 'memberOf').includes(group);
+
+module.exports = {NS, parseCollectiveConfig, parseRoster, resolveCollective, parseMemberOf};

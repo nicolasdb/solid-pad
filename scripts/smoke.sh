@@ -39,8 +39,8 @@ if [ -n "${IMAGE:-}" ]; then
   # shellcheck disable=SC2086
   docker run -d --rm --name solid-pad-smoke --network host ${skin_mounts:-} \
     -e PUBLIC_URL=$pad -e OIDC_ISSUER="$css/" -e OIDC_CLIENT_ID=$OIDC_CLIENT_ID -e OIDC_CLIENT_SECRET=$OIDC_CLIENT_SECRET \
-    -e COLLECTIVE_CONFIG_URL="$css/coll/config.ttl" -e AGENT_CLIENT_ID=$(cast agent.id) -e AGENT_CLIENT_SECRET=$(cast agent.secret) \
-    -e ADMIN_PASSWORD=0123456789abcdef0123 -e SKIN_NAME=solid-pad -e COLLECTIVE_OWNER_WEBIDS=$(cast coll.webId) -e ACL_SYNC_SECONDS=2 \
+    -e COLLECTIVE_URL="$css/coll/collective.ttl#spike" -e AGENT_CLIENT_ID=$(cast agent.id) -e AGENT_CLIENT_SECRET=$(cast agent.secret) \
+    -e ADMIN_PASSWORD=0123456789abcdef0123 -e SKIN_NAME=solid-pad -e SHARE_WITH_MEMBERS=true COLLECTIVE_OWNER_WEBIDS=$(cast coll.webId) -e ACL_SYNC_SECONDS=2 \
     -e ROSTER_TTL_SECONDS=2 -e ROSTER_STALE_SECONDS=1 -e SNAPSHOT_IDLE_SECONDS=2 -e SNAPSHOT_MAX_WAIT_SECONDS=10 \
     "$IMAGE" >/dev/null
   trap 'docker rm -f solid-pad-smoke >/dev/null 2>&1 || true; cleanup' EXIT INT TERM
@@ -63,8 +63,8 @@ if [ -n "${MOUNT_SKIN:-}" ]; then
 fi
 
 PUBLIC_URL=$pad OIDC_ISSUER="$css/" OIDC_CLIENT_ID=$OIDC_CLIENT_ID OIDC_CLIENT_SECRET=$OIDC_CLIENT_SECRET \
-COLLECTIVE_CONFIG_URL="$css/coll/config.ttl" AGENT_CLIENT_ID=$(cast agent.id) AGENT_CLIENT_SECRET=$(cast agent.secret) \
-ADMIN_PASSWORD=0123456789abcdef0123 SKIN_NAME=solid-pad COLLECTIVE_OWNER_WEBIDS=$(cast coll.webId) ACL_SYNC_SECONDS=2 ROSTER_TTL_SECONDS=2 ROSTER_STALE_SECONDS=1 SNAPSHOT_IDLE_SECONDS=2 SNAPSHOT_MAX_WAIT_SECONDS=10 \
+COLLECTIVE_URL="$css/coll/collective.ttl#spike" AGENT_CLIENT_ID=$(cast agent.id) AGENT_CLIENT_SECRET=$(cast agent.secret) \
+ADMIN_PASSWORD=0123456789abcdef0123 SKIN_NAME=solid-pad SHARE_WITH_MEMBERS=true COLLECTIVE_OWNER_WEBIDS=$(cast coll.webId) ACL_SYNC_SECONDS=2 ROSTER_TTL_SECONDS=2 ROSTER_STALE_SECONDS=1 SNAPSHOT_IDLE_SECONDS=2 SNAPSHOT_MAX_WAIT_SECONDS=10 \
 DB_SETTINGS="{\"filename\":\"$work/pad.sqlite\"}" \
   node "$here/start/render-settings.js" "$ETHERPAD_DIR/settings.json"
 pnpm run prod >"$work/etherpad.log" 2>&1 & pad_pid=$!

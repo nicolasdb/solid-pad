@@ -24,17 +24,17 @@ const make = (pad) => {
 };
 
 describe('snapshots on a real pod', () => {
-  it('finds the collective pod root by asking the server, from its config.ttl', async () => {
+  it('finds the collective pod root by asking the server, from its collective.ttl', async () => {
     // CSS 7's profile has no pim:storage, and profile/ answers 401 to the agent: the walk from
-    // config.ttl is what works.
-    expect(await findPodRoot({webId: cast.coll.webId, url: cast.coll.pod + 'config.ttl', fetch: agent.fetch})).toBe(cast.coll.pod);
+    // collective.ttl is what works.
+    expect(await findPodRoot({webId: cast.coll.webId, url: cast.coll.pod + 'collective.ttl', fetch: agent.fetch})).toBe(cast.coll.pod);
   });
 
-  it('the agent writes pads/<id>.md; the owner can read it; a second run writes nothing', async () => {
+  it('the agent writes collective/snapshots/pad/<id>.md; the owner can read it; a second run writes nothing', async () => {
     const pad = {revision: 1, html: '<h1>Weekly</h1>First line'};
     const s = make(pad);
     const first = await s.save('weekly', 'button');
-    expect(first).toMatchObject({written: true, url: cast.coll.pod + 'pads/weekly.md'});
+    expect(first).toMatchObject({written: true, url: cast.coll.pod + 'collective/snapshots/pad/weekly.md'});
     const owner = await signIn(base, cast.coll);
     const res = await owner.fetch(first.url);
     expect(res.headers.get('content-type')).toMatch(/text\/markdown/);
@@ -48,17 +48,17 @@ describe('snapshots on a real pod', () => {
     await owner.logout();
   });
 
-  it('never touches a member pod: even a hostile pad id lands inside pads/', async () => {
+  it('never touches a member pod: even a hostile pad id lands inside collective/snapshots/pad/', async () => {
     const s = make({revision: 1, html: 'x'});
     const r = await s.save(`../../alice/profile/card`, 'button');
-    expect(r.url.startsWith(cast.coll.pod + 'pads/')).toBe(true);
+    expect(r.url.startsWith(cast.coll.pod + 'collective/snapshots/pad/')).toBe(true);
     const alice = await signIn(base, cast.alice);
     const card = await (await alice.fetch(cast.alice.webId.split('#')[0])).text();
     expect(card).not.toContain('revision:');
     await alice.logout();
   });
 
-  it('an agent without a rule on pads/ cannot write there (the server says no)', async () => {
+  it('an agent without a rule on collective/snapshots/pad/ cannot write there (the server says no)', async () => {
     const mallory = createAgent({clientId: cast.mallory.id, clientSecret: cast.mallory.secret, oidcIssuer: base});
     const s = createSnapshotter({
       fetch: mallory.fetch, target: createTarget({podRoot: cast.coll.pod}),
@@ -73,8 +73,8 @@ const {createAclSync} = require('../../plugins/ep_solid_snapshot/lib/acl.js');
 const {createRoster} = require('../../plugins/ep_solid_snapshot/lib/roster.js');
 const {put, rosterTtl} = await import('./cast.mjs');
 
-describe('sharing: pads/.acl follows the roster', () => {
-  const roster = createRoster({fetch: agent.fetch, configUrl: cast.coll.pod + 'config.ttl', ttlMs: 0, staleMs: 0, logger: {warn() {}, error() {}, info() {}}});
+describe('sharing: collective/snapshots/pad/.acl follows the roster', () => {
+  const roster = createRoster({fetch: agent.fetch, configUrl: cast.coll.pod + 'collective.ttl', ttlMs: 0, staleMs: 0, logger: {warn() {}, error() {}, info() {}}});
   const sync = createAclSync({
     fetch: agent.fetch, target: createTarget({podRoot: cast.coll.pod}), agentWebId: cast.agent.webId, owners: [cast.coll.webId], roster,
     logger: {info() {}, warn() {}},
@@ -82,7 +82,7 @@ describe('sharing: pads/.acl follows the roster', () => {
   const readAs = async (person, url) => { const s = await signIn(base, person); const r = await s.fetch(url); await s.logout(); return r.status; };
 
   it('a member can read a snapshot after the sync, an outsider cannot, the owner and the agent keep control', async () => {
-    const file = cast.coll.pod + 'pads/weekly.md';
+    const file = cast.coll.pod + 'collective/snapshots/pad/weekly.md';
     expect(await readAs(cast.alice, file)).toBe(403); // before: only the owner and the agent
     expect(await sync.run()).toBe('written');
     expect(await readAs(cast.alice, file)).toBe(200);
@@ -96,19 +96,19 @@ describe('sharing: pads/.acl follows the roster', () => {
 
   it('a member removed from the roster loses Read at the next sync', async () => {
     const owner = await signIn(base, cast.coll);
-    await put(owner, cast.coll.pod + 'membres.ttl', rosterTtl([cast.alice.webId]));
+    await put(owner, cast.coll.pod + 'collective/members.ttl', rosterTtl([cast.alice.webId]));
     expect(await sync.run()).toBe('written');
-    expect(await readAs(cast.oriane, cast.coll.pod + 'pads/weekly.md')).toBe(403);
-    expect(await readAs(cast.alice, cast.coll.pod + 'pads/weekly.md')).toBe(200);
-    await put(owner, cast.coll.pod + 'membres.ttl', rosterTtl([cast.alice.webId, cast.oriane.webId]));
+    expect(await readAs(cast.oriane, cast.coll.pod + 'collective/snapshots/pad/weekly.md')).toBe(403);
+    expect(await readAs(cast.alice, cast.coll.pod + 'collective/snapshots/pad/weekly.md')).toBe(200);
+    await put(owner, cast.coll.pod + 'collective/members.ttl', rosterTtl([cast.alice.webId, cast.oriane.webId]));
     await owner.logout();
   });
 
-  it('does not touch a pod-level ACL or a member pod: it only ever addresses pads/.acl', async () => {
+  it('does not touch a pod-level ACL or a member pod: it only ever addresses collective/snapshots/pad/.acl', async () => {
     const calls = [];
     const spy = async (u, i) => { calls.push([u, i?.method || 'GET']); return agent.fetch(u, i); };
     const s2 = createAclSync({fetch: spy, target: createTarget({podRoot: cast.coll.pod}), agentWebId: cast.agent.webId, owners: [cast.coll.webId], roster, logger: {info() {}, warn() {}}});
     await s2.run();
-    for (const [u] of calls.filter(([u]) => u.endsWith('.acl'))) expect(u).toBe(cast.coll.pod + 'pads/.acl');
+    for (const [u] of calls.filter(([u]) => u.endsWith('.acl'))) expect(u).toBe(cast.coll.pod + 'collective/snapshots/pad/.acl');
   });
 });

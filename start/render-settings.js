@@ -19,10 +19,12 @@ const fs = require('node:fs');
 
 const REQUIRED = [
   'PUBLIC_URL', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'COLLECTIVE_CONFIG_URL', 'AGENT_CLIENT_ID', 'AGENT_CLIENT_SECRET', 'ADMIN_PASSWORD',
+  'COLLECTIVE_URL', 'AGENT_CLIENT_ID', 'AGENT_CLIENT_SECRET', 'ADMIN_PASSWORD',
 ];
 
-const renderSettings = (env) => {
+const renderSettings = (rawEnv) => {
+  // COLLECTIVE_CONFIG_URL is the old name of COLLECTIVE_URL (solid-kit ADR 006 §10).
+  const env = {...rawEnv, COLLECTIVE_URL: rawEnv.COLLECTIVE_URL || rawEnv.COLLECTIVE_CONFIG_URL};
   const missing = REQUIRED.filter((k) => !env[k]);
   if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
   const url = new URL(env.PUBLIC_URL);
@@ -30,8 +32,11 @@ const renderSettings = (env) => {
     throw new Error('PUBLIC_URL must be https (only localhost may use http)');
   }
   if (env.ADMIN_PASSWORD.length < 16) throw new Error('ADMIN_PASSWORD must have at least 16 characters');
-  if (env.SHARE_WITH_MEMBERS !== 'false' && !(env.COLLECTIVE_OWNER_WEBIDS || '').trim()) {
-    throw new Error('COLLECTIVE_OWNER_WEBIDS is required (the humans who keep Control of pads/), or set SHARE_WITH_MEMBERS=false');
+  // Sharing is OFF unless asked: collective/ already passes its rules (owner, members, agent) to
+  // the snapshot folder, and the agent minted by the backoffice has Write there, not Control.
+  const share = env.SHARE_WITH_MEMBERS === 'true';
+  if (share && !(env.COLLECTIVE_OWNER_WEBIDS || '').trim()) {
+    throw new Error('COLLECTIVE_OWNER_WEBIDS is required (the humans who keep Control of the snapshot folder) when SHARE_WITH_MEMBERS=true');
   }
   const num = (k, d) => (env[k] ? Number(env[k]) : d);
   return {
@@ -58,15 +63,15 @@ const renderSettings = (env) => {
       scope: ['openid', 'webid'],
     },
     ep_solid_snapshot: {
-      config_url: env.COLLECTIVE_CONFIG_URL,
+      config_url: env.COLLECTIVE_URL,
       public_url: env.PUBLIC_URL,
       ...(env.COLLECTIVE_WEBID ? {collective_webid: env.COLLECTIVE_WEBID} : {}),
-      pads_path: env.PADS_PATH || 'pads/',
+      pads_path: env.PADS_PATH || 'collective/snapshots/pad/',
       idle_seconds: num('SNAPSHOT_IDLE_SECONDS', 300),
       max_wait_seconds: num('SNAPSHOT_MAX_WAIT_SECONDS', 1800),
       include_saved_by: env.SNAPSHOT_SAVED_BY === 'true',
-      // pads/.acl follows the roster: Read for each member, Control for these humans and the agent.
-      share_with_members: env.SHARE_WITH_MEMBERS !== 'false',
+      // Opt-in: the folder's .acl follows the roster (Read for each member, Control for these humans and the agent).
+      share_with_members: share,
       acl_owners: (env.COLLECTIVE_OWNER_WEBIDS || '').split(',').map((x) => x.trim()).filter(Boolean),
       acl_sync_seconds: num('ACL_SYNC_SECONDS', 60),
       ...(env.COLLECTIVE_IRI ? {collective_iri: env.COLLECTIVE_IRI} : {}),
@@ -77,7 +82,7 @@ const renderSettings = (env) => {
       },
     },
     ep_solid_collective: {
-      config_url: env.COLLECTIVE_CONFIG_URL,
+      config_url: env.COLLECTIVE_URL,
       ...(env.COLLECTIVE_IRI ? {collective_iri: env.COLLECTIVE_IRI} : {}),
       agent: {
         client_id: env.AGENT_CLIENT_ID,
@@ -86,6 +91,8 @@ const renderSettings = (env) => {
       },
       ttl_seconds: num('ROSTER_TTL_SECONDS', 60),
       stale_seconds: num('ROSTER_STALE_SECONDS', 600),
+      // The handshake (profile says org:memberOf) is on; ROSTER_ONLY=true turns it off.
+      require_handshake: env.ROSTER_ONLY !== 'true',
     },
   };
 };
