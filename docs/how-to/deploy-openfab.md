@@ -19,6 +19,19 @@ The first instance. Every step is kept here with what it found, so that once it 
 
 To check on a new server: the gateway network's name, the issuer (`solid:oidcIssuer` of the collective's WebID, not a guess from the pod's host), DNS, free memory.
 
+## Two credentials (true of any collective app run as a server)
+
+An app like the pad holds two different things, and neither is the other:
+
+| `.env` | What it is | Where it comes from | What it can do |
+|---|---|---|---|
+| `OIDC_CLIENT_ID` / `SECRET` | The **app** registered at the provider, so it may ask "who is signing in" | `deploy/register-oidc.sh` (dynamic registration at `<issuer>/.oidc/reg`), bound to the app's callback URL | Nothing on any pod. A new domain needs a new registration |
+| `AGENT_CLIENT_ID` / `SECRET` | An **app token** (CSS client credentials) for the collective's agent's WebID | CSS account page `<issuer>/.account/` → App tokens → Create a token, WebID = the agent's | Exactly what WAC grants that WebID (the backoffice grants) |
+
+The backoffice's "generate a connector" mints the same kind of app token for the same WebID, but the MCP connector keeps the id and secret and hands out an MCP URL: a server app cannot use that. So one agent WebID holds several tokens (connector, pad, …), each revocable alone; the rights are the WebID's, the same for all. Deleting a token does not end an access token already issued (short-lived).
+
+Proposed for solid-backoffice: next to "generate a connector", "token for a server app", showing id and secret once.
+
 ## Steps
 
 Who does what: **C** = Claude Code (ssh and git), **N** = Nicolas (backoffice UI, secrets).
@@ -29,10 +42,10 @@ Who does what: **C** = Claude Code (ssh and git), **N** = Nicolas (backoffice UI
 | 2 | DNS `pad.openfab.be` → VPS | N | done |
 | 3 | Gateway site: `deploy/openfab/pad-openfab.caddy` → `caddy/sites/pad.caddy` in syntonie-gateway (PR), copy to `/srv/gateway/caddy/sites/`, `caddy validate`, reload | C | done 2026-12-05 (syntonie-gateway PR 8, deployed before merge) |
 | 4 | Register the pad at the issuer, after step 6 (the `.env` must exist): `sudo sh deploy/register-oidc.sh openfab <tag>` writes `OIDC_CLIENT_ID`/`SECRET` and a generated `ADMIN_PASSWORD` into `.env`, prints no secret | C | done 2026-12-05 (client id `b0qqL5KzW3arY_327mXfA`) |
-| 5 | Agent in the backoffice: Write on `collective/snapshots/pad/`, Read on `collective/members.ttl` ("Turn on sharing"), client credentials | N | |
+| 5 | Agent: use the collective's agent (`intern-agent`, it already reads `members.ttl` through "Turn on sharing"); backoffice grant Write ("edit") on the snapshot folder; an **app token** for it on the CSS account page (see "Two credentials" below) | N | done 2026-12-05: grant on `collective/snapshots/` (pad/ did not exist), token `solid-pad` |
 | 6 | `sudo deploy/install.sh openfab sha-<full commit>`: creates `/srv/pad-openfab/` and `.env`, stops | C | done 2026-12-05 (checkout of PR 4 in `~debian/solid-pad`) |
-| 7 | Fill `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET` in `/srv/pad-openfab/.env` (`sudo nano`) | N | |
-| 8 | Run the same command again: pulls and starts | N or C | |
+| 7 | Fill `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET` in `/srv/pad-openfab/.env` (`sudo nano`) | N | done 2026-12-05 |
+| 8 | Run the same command again: pulls and starts | N or C | done 2026-12-05: healthy in ~45 s, 228 MiB, `/` → 303 to the sign-in, `/admin` 404 |
 | 9 | `docs/manual-tests.md` with a member, a person not on the roster, a member without `org:memberOf` | N | |
 
 ### Commands (step 6 and 8)
@@ -50,7 +63,11 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-05. Gateway: `/srv/gateway/caddy` matched syntonie-gateway `main` (md5), so only `sites/pad.caddy` was added: validated on a copy with the running Caddy image (`caddy validate`, `caddy fmt`), copied, `docker exec gateway-caddy caddy reload`. Certificate issued on the first request; `https://pad.openfab.be/` answers 502 (no container yet), `/api/…` 404, the other sites unchanged.
 - 2026-12-05. Step 6 then 4 (the order matters: registration writes into the `.env` that install.sh creates). The client was registered with node from the pad's image, so the host needs none and no secret crossed the session. The pod still has CSS's own `openfab.pod.syntonie.be/profile/card#me` (a foaf:Person with no issuer): not the collective's WebID, not used by the pad.
 
+- 2026-12-05. Agent: an app token `solid-pad` for `intern-agent#me` made on `pod.syntonie.be/.account/` (the backoffice's connector button would not have shown the secret). Grant: "edit" on `collective/snapshots/`, `pad/` not created yet: the first save says whether the agent creates it (to record here). Pad started: OIDC discovery OK, sign-in redirects to `pod.syntonie.be/.oidc/auth` with the registered client. Memory after start: 865 MiB available.
+
 ## Open points
+
+- **Members on other providers cannot sign in (blocker for the real collective).** The one member today, Nicolas (`pod.nicolasdb.eu`, issuer `https://pod.nicolasdb.eu/`), says `org:memberOf` OpenFab but is sent to `pod.syntonie.be`'s login. Test with a person on `pod.syntonie.be`; several issuers is the next slice (a design change).
 
 - **One issuer.** Only WebIDs that sign in at `pod.syntonie.be` can enter (`docs/explanation/threat-model.md`). A member whose WebID is on another provider cannot, for now.
 - **Memory.** About 1.1 GiB free on the VPS before the pad; watch `docker stats` after the start.
