@@ -1,0 +1,17 @@
+{
+  "parts": [
+    {
+      "name": "main",
+      "hooks": {
+        "loadSettings": "ep_solid_snapshot/index:loadSettings",
+        "expressCreateServer": "ep_solid_snapshot/index:expressCreateServer",
+        "padUpdate": "ep_solid_snapshot/index:padUpdate",
+        "shutdown": "ep_solid_snapshot/index:shutdown",
+        "eejsBlock_editbarMenuRight": "ep_solid_snapshot/index:eejsBlock_editbarMenuRight"
+      },
+      "client_hooks": {
+        "postToolbarInit": "ep_solid_snapshot/static/js/index:postToolbarInit"
+      }
+    }
+  ]
+}

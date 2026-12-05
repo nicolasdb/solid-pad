@@ -1,0 +1,4 @@
+/* See pad.css: colibris's structure, the kit's slots, then the mapping. */
+@import url("../colibris/index.css");
+@import url("./styles/skin.css");
+@import url("./map.css");

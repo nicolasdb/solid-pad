@@ -1,0 +1,25 @@
+name: image
+# One image (solid-kit ADR 011 pattern): ghcr.io/nicolasdb/solid-pad:sha-<commit> on every push to
+# main. The server pulls the tag in PAD_TAG; nothing is built on the server.
+on:
+  push:
+    branches: [main]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/nicolasdb/solid-pad:sha-${{ github.sha }}

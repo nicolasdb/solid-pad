@@ -1,0 +1,10 @@
+{
+  "name": "ep_solid_snapshot",
+  "version": "0.1.0",
+  "description": "Etherpad snapshots as Markdown on a Solid collective's pod, written by the collective's agent. One write target, enforced in code.",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "repository": {"type": "git", "url": "https://github.com/nicolasdb/solid-pad.git", "directory": "plugins/ep_solid_snapshot"},
+  "dependencies": {"@inrupt/solid-client-authn-node": "^5.0.3", "n3": "^2.0.0", "turndown": "^7.2.5"},
+  "engines": {"node": ">=22.0.0"}
+}
