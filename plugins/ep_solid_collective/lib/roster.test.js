@@ -59,3 +59,19 @@ describe('roster', () => {
     expect(await r.isMember(ALICE)).toBe(false);
   });
 });
+
+describe('roster handshake', () => {
+  const G = 'https://pod.example/coll/config.ttl#x';
+  const profile = (on) => async () => new Response(on ? `@prefix org: <http://www.w3.org/ns/org#>. <#me> org:memberOf <${G}>.` : '<#me> a <http://xmlns.com/foaf/0.1/Person>.');
+
+  it('lets in only a listed person whose own profile names the collective', async () => {
+    expect(await make(rosterTtl(ALICE), {profileFetch: profile(true)}).r.isMember(ALICE)).toBe(true);
+    expect(await make(rosterTtl(ALICE), {profileFetch: profile(false)}).r.isMember(ALICE)).toBe(false); // listed, but she left
+    expect(await make(rosterTtl(), {profileFetch: profile(true)}).r.isMember(ALICE)).toBe(false); // says so, but not listed
+  });
+  it('is out when the profile cannot be read', async () => {
+    const {r, logger} = make(rosterTtl(ALICE), {profileFetch: async () => new Response('no', {status: 503})});
+    expect(await r.isMember(ALICE)).toBe(false);
+    expect(logger.warn).toHaveBeenCalled();
+  });
+});

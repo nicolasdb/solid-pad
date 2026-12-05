@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {parseCollectiveConfig, parseRoster} from './collective';
+import {parseCollectiveConfig, parseRoster, resolveCollective, parseMemberOf} from './collective';
 
 const CONFIG = 'https://pod.example/coll/config.ttl';
 const head = `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix hs: <https://pod.nicolasdb.eu/hyperscope/vocab#>.
@@ -35,5 +35,42 @@ describe('parseRoster', () => {
 <config.ttl#x> foaf:member <https://a.example/p#me>, <https://b.example/p#me>. <config.ttl#y> foaf:member <https://c.example/p#me>.`;
     expect(parseRoster(t, 'https://pod.example/coll/membres.ttl', 'https://pod.example/coll/config.ttl#x'))
         .toEqual(['https://a.example/p#me', 'https://b.example/p#me']);
+  });
+});
+
+describe('resolveCollective (ADR 006 §10: collective.ttl, config.ttl only forwards)', () => {
+  const NEW = 'https://pod.example/coll/collective.ttl';
+  const OLD = 'https://pod.example/coll/config.ttl';
+  const newDoc = `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix foaf: <http://xmlns.com/foaf/0.1/>.
+<#openfab> a sc:Collective; foaf:name "OpenFab"; sc:roster <collective/members.ttl>.`;
+  const forward = `@prefix owl: <http://www.w3.org/2002/07/owl#>. <#openfab> owl:sameAs <${NEW}#openfab>.`;
+  const reader = (docs) => async (url) => { if (!(url in docs)) throw new Error(`${url} answered 404`); return docs[url]; };
+
+  it('reads the new description, with the IRI taken from the address fragment', async () => {
+    const c = await resolveCollective(reader({[NEW]: newDoc}), NEW + '#openfab');
+    expect(c).toMatchObject({group: NEW + '#openfab', roster: 'https://pod.example/coll/collective/members.ttl'});
+  });
+  it('follows an old config.ttl link once, through owl:sameAs', async () => {
+    const c = await resolveCollective(reader({[OLD]: forward, [NEW]: newDoc}), OLD + '#openfab');
+    expect(c.group).toBe(NEW + '#openfab');
+  });
+  it('never requires config.ttl: a deleted forwarding note is only a 404 on an old link', async () => {
+    await expect(resolveCollective(reader({[NEW]: newDoc}), OLD + '#openfab')).rejects.toThrow(/404/);
+    expect((await resolveCollective(reader({[NEW]: newDoc}), NEW)).name).toBe('OpenFab');
+  });
+  it('does not loop on a note that forwards to itself', async () => {
+    const loop = `@prefix owl: <http://www.w3.org/2002/07/owl#>. <#a> owl:sameAs <${OLD}#a>.`;
+    await expect(resolveCollective(reader({[OLD]: loop}), OLD + '#a')).rejects.toThrow(/declares no/);
+  });
+});
+
+describe('parseMemberOf: the person\'s half of the handshake', () => {
+  const G = 'https://pod.example/coll/collective.ttl#x';
+  const ME = 'https://a.example/p/card#me';
+  const profile = (o) => `@prefix org: <http://www.w3.org/ns/org#>. <#me> org:memberOf ${o}.`;
+  it('is true only for the asked collective, on the asked WebID', () => {
+    expect(parseMemberOf(profile(`<${G}>`), 'https://a.example/p/card', ME, G)).toBe(true);
+    expect(parseMemberOf(profile('<https://other.example/c#y>'), 'https://a.example/p/card', ME, G)).toBe(false);
+    expect(parseMemberOf(profile(`<${G}>`).replace('<#me>', '<#someone>'), 'https://a.example/p/card', ME, G)).toBe(false);
   });
 });

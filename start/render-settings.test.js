@@ -4,16 +4,31 @@ const {renderSettings, REQUIRED} = createRequire(import.meta.url)('./render-sett
 
 const env = {
   PUBLIC_URL: 'https://pad.example.org', OIDC_ISSUER: 'https://pod.example.org/', OIDC_CLIENT_ID: 'c', OIDC_CLIENT_SECRET: 's',
-  COLLECTIVE_CONFIG_URL: 'https://pod.example.org/coll/config.ttl', AGENT_CLIENT_ID: 'a', AGENT_CLIENT_SECRET: 'b',
+  COLLECTIVE_URL: 'https://pod.example.org/coll/collective.ttl#coll', AGENT_CLIENT_ID: 'a', AGENT_CLIENT_SECRET: 'b',
   ADMIN_PASSWORD: 'x'.repeat(20), COLLECTIVE_OWNER_WEBIDS: 'https://pod.example.org/coll/profile/card#me',
 };
 
 describe('renderSettings: sharing', () => {
-  it('needs a human owner for pads/ unless sharing is off', () => {
+  it('is off by default, and needs a human owner once it is on', () => {
     const {COLLECTIVE_OWNER_WEBIDS: _, ...rest} = env;
-    expect(() => renderSettings(rest)).toThrow(/COLLECTIVE_OWNER_WEBIDS/);
-    expect(renderSettings({...rest, SHARE_WITH_MEMBERS: 'false'}).ep_solid_snapshot.share_with_members).toBe(false);
-    expect(renderSettings(env).ep_solid_snapshot.acl_owners).toEqual(['https://pod.example.org/coll/profile/card#me']);
+    expect(renderSettings(rest).ep_solid_snapshot.share_with_members).toBe(false);
+    expect(() => renderSettings({...rest, SHARE_WITH_MEMBERS: 'true'})).toThrow(/COLLECTIVE_OWNER_WEBIDS/);
+    expect(renderSettings({...env, SHARE_WITH_MEMBERS: 'true'}).ep_solid_snapshot.acl_owners).toEqual(['https://pod.example.org/coll/profile/card#me']);
+  });
+});
+
+describe('renderSettings: the ADR 006 §10 layout', () => {
+  it('writes snapshots to collective/snapshots/pad/ unless told otherwise', () => {
+    expect(renderSettings(env).ep_solid_snapshot.pads_path).toBe('collective/snapshots/pad/');
+    expect(renderSettings({...env, PADS_PATH: 'collective/pads/'}).ep_solid_snapshot.pads_path).toBe('collective/pads/');
+  });
+  it('still accepts the old name COLLECTIVE_CONFIG_URL', () => {
+    const {COLLECTIVE_URL: u, ...rest} = env;
+    expect(renderSettings({...rest, COLLECTIVE_CONFIG_URL: u}).ep_solid_collective.config_url).toBe(u);
+  });
+  it('asks for the handshake unless ROSTER_ONLY=true', () => {
+    expect(renderSettings(env).ep_solid_collective.require_handshake).toBe(true);
+    expect(renderSettings({...env, ROSTER_ONLY: 'true'}).ep_solid_collective.require_handshake).toBe(false);
   });
 });
 

@@ -2,10 +2,10 @@
  * The cast, created fresh for each run, set up as the collective's how-to says
  * (solid-backoffice docs/how-to/set-up-a-collective.md):
  *
- *   coll      the collective's own account and pod: config.ttl (public), membres.ttl (owner + agent)
+ *   coll      the collective's own account and pod: collective.ttl (public), collective/members.ttl (owner + agent)
  *   agent     the collective agent: a WebID in the collective pod (agent/card#me), linked to its account;
- *             reads the roster, writes pads/ (phase 3), controls pads/.acl (phase 4)
- *   alice     a member, listed in membres.ttl
+ *             reads the roster, writes collective/snapshots/pad/ (phase 3), controls collective/snapshots/pad/.acl (phase 4)
+ *   alice     a member, listed in collective/members.ttl
  *   mallory   signed up at the same provider, not listed
  *   oriane    a member on the roster, used to add and remove people
  */
@@ -61,7 +61,7 @@ export const acl = (target, container, rules) => [
 ].join('\n');
 
 export const rosterTtl = (webIds) =>
-  `@prefix foaf: <http://xmlns.com/foaf/0.1/>.\n${webIds.length ? `<config.ttl#spike> foaf:member ${webIds.map((w) => `<${w}>`).join(', ')}.` : ''}`;
+  `@prefix foaf: <http://xmlns.com/foaf/0.1/>.\n${webIds.length ? `<../collective.ttl#spike> foaf:member ${webIds.map((w) => `<${w}>`).join(', ')}.` : ''}`;
 
 /**
  * The collective's agent, as the how-to has it: a WebID INSIDE the collective's pod
@@ -92,19 +92,33 @@ const createAgent = async (base, coll, owner) => {
   return {name: 'agent', webId, pod: coll.pod, id, secret};
 };
 
+/** A member adds (or removes) `org:memberOf` on their own profile: what joining and leaving look like. */
+export const setMembership = async (base, person, group, on) => {
+  const me = await signIn(base, person);
+  const triple = `<${person.webId}> <http://www.w3.org/ns/org#memberOf> <${group}>`;
+  const res = await me.fetch(person.webId.split('#')[0], {
+    method: 'PATCH', headers: {'Content-Type': 'application/sparql-update'},
+    body: on ? `INSERT DATA { ${triple} }` : `DELETE DATA { ${triple} }`,
+  });
+  await me.logout().catch(() => {});
+  if (!res.ok) throw new Error(`membership ${on ? 'add' : 'remove'} for ${person.name}: ${res.status} ${await res.text()}`);
+};
+
 export const createCast = async (base) => {
   const cast = {};
   for (const n of ['coll', 'alice', 'mallory', 'oriane']) cast[n] = await createPerson(base, n);
   const owner = await signIn(base, cast.coll);
   const p = cast.coll.pod;
   cast.agent = await createAgent(base, cast.coll, owner);
-  await put(owner, p + 'config.ttl', `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix foaf: <http://xmlns.com/foaf/0.1/>.
-<#spike> a sc:Collective, foaf:Group; foaf:name "Spike"; sc:roster <membres.ttl>.`);
-  await put(owner, p + 'config.ttl.acl', acl(p + 'config.ttl', false, [[cast.coll.webId, ['Read', 'Write', 'Control']], ['*', ['Read']]]));
-  await put(owner, p + 'membres.ttl', rosterTtl([cast.alice.webId, cast.oriane.webId]));
-  await put(owner, p + 'membres.ttl.acl', acl(p + 'membres.ttl', false, [[cast.coll.webId, ['Read', 'Write', 'Control']], [cast.agent.webId, ['Read']]]));
-  // pads/: the owner creates the folder and its first .acl (docs/how-to/set-up-a-pad.md); from then on the agent keeps it in step with the roster.
-  await put(owner, p + 'pads/.acl', acl(p + 'pads/', true, [[cast.coll.webId, ['Read', 'Write', 'Control']], [cast.agent.webId, ['Read', 'Write', 'Control']]]));
+  await put(owner, p + 'collective.ttl', `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix foaf: <http://xmlns.com/foaf/0.1/>.
+<#spike> a sc:Collective, foaf:Group; foaf:name "Spike"; sc:roster <collective/members.ttl>.`);
+  await put(owner, p + 'collective.ttl.acl', acl(p + 'collective.ttl', false, [[cast.coll.webId, ['Read', 'Write', 'Control']], ['*', ['Read']]]));
+  await put(owner, p + 'collective/members.ttl', rosterTtl([cast.alice.webId, cast.oriane.webId]));
+  await put(owner, p + 'collective/members.ttl.acl', acl(p + 'collective/members.ttl', false, [[cast.coll.webId, ['Read', 'Write', 'Control']], [cast.agent.webId, ['Read']]]));
+  // collective/snapshots/pad/: the owner creates the folder and its first .acl (docs/how-to/set-up-a-pad.md); from then on the agent keeps it in step with the roster.
+  await put(owner, p + 'collective/snapshots/pad/.acl', acl(p + 'collective/snapshots/pad/', true, [[cast.coll.webId, ['Read', 'Write', 'Control']], [cast.agent.webId, ['Read', 'Write', 'Control']]]));
+  // The members' half of the handshake (ADR 006): their own profile says org:memberOf the collective.
+  for (const who of [cast.alice, cast.oriane]) await setMembership(base, who, p + 'collective.ttl#spike', true);
   cast.owner = owner;
   return cast;
 };

@@ -12,13 +12,13 @@ What `npm test`, `npm run test:pods` and `scripts/smoke.sh` do **not** cover: a 
 ## Editing and snapshots
 
 5. Two members edit the same pad: each sees the other's text and cursor colour.
-6. Press the save button: "Saved". Open `<pod>/pads/<pad>.md` as a member (Solid file browser or the backoffice): the text is there, with the header (`source`, `revision`, `saved`). Press again at once: "Already saved" or a wait message.
+6. Press the save button: "Saved". Open `<pod>/collective/snapshots/pad/<pad>.md` as a member (Solid file browser or the backoffice): the text is there, with the header (`source`, `revision`, `saved`). Press again at once: "Already saved" or a wait message.
 7. Edit, wait the idle time (5 minutes by default): the file changes without pressing anything.
 8. As an outsider (signed in at the provider, not on the roster), open the same file: refused.
 
 ## Removal during a session
 
-9. A member has the pad open. The collective removes them from `membres.ttl`. Within about a minute their next keystroke is not saved and the tab shows disconnected. Reloading shows Forbidden. At the next ACL sync (about a minute) they can no longer read `pads/<pad>.md`.
+9. A member has the pad open. The collective removes them from `collective/members.ttl`. Within about a minute their next keystroke is not saved and the tab shows disconnected. Reloading shows Forbidden. At the next ACL sync (about a minute) they can no longer read `pads/<pad>.md`.
 
 ## Gateway
 

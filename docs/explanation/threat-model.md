@@ -4,7 +4,7 @@ What the pad protects, from whom, and what it does not.
 
 ## Who gets in
 
-Only WebIDs on the collective's roster (`membres.ttl`), read from the pod by the collective's agent. The WebID comes from the id_token of the provider's login (`ep_solid_oidc`), so it cannot be typed in. The check runs on every page load and on **every websocket message** (Etherpad's `authorize` does not run on the websocket): a member removed from the roster is cut off within the roster cache (60 s by default), mid-session.
+Only WebIDs on the collective's roster (`collective/members.ttl`) whose own profile also says `org:memberOf` the collective (the handshake, solid-kit ADR 006), the roster read from the pod by the collective's agent. A member who leaves removes that line and is out within the roster cache time (a minute), before anyone edits the roster. The profile is read without the agent's token; unreadable means no. The WebID comes from the id_token of the provider's login (`ep_solid_oidc`), so it cannot be typed in. The check runs on every page load and on **every websocket message** (Etherpad's `authorize` does not run on the websocket): a member removed from the roster is cut off within the roster cache (60 s by default), mid-session.
 
 - **Unreadable roster means nobody enters.** A pod outage is bridged by the last good roster for at most 10 more minutes, then everyone is refused.
 - **One issuer.** The login trusts the one provider in `OIDC_ISSUER`. A WebID on another provider cannot sign in (and cannot be impersonated on this one).
@@ -20,11 +20,11 @@ In Etherpad's database, **unencrypted**. Whoever can read the server's disk or a
 
 ## The agent
 
-The agent's credentials act as that WebID. It can read `membres.ttl` and `config.ttl`, and write only `<pod>/pads/` (one write target, refused in code for any other URL, tested against `..`, encoded dots, other hosts and absolute URLs). It holds Control on `pads/` so it can keep that folder's `.acl` in step with the roster; a human owner always keeps Control too, and the agent refuses to rewrite an `.acl` that holds anything it did not write. It never writes to a member's pod.
+The agent's credentials act as that WebID. It can read `collective/members.ttl` and `collective.ttl`, and write only `<pod>/collective/snapshots/pad/` (one write target, refused in code for any other URL, tested against `..`, encoded dots, other hosts and absolute URLs). It holds Control on `pads/` so it can keep that folder's `.acl` in step with the roster; a human owner always keeps Control too, and the agent refuses to rewrite an `.acl` that holds anything it did not write. It never writes to a member's pod.
 
 ## Sharing
 
-Snapshots are readable by members: `pads/.acl` lists each roster member by WebID with Read (never a group: ACP ignores groups). A removed member loses Read at the next sync (60 s by default). The snapshot header does not name who saved unless `SNAPSHOT_SAVED_BY=true`.
+Snapshots are readable by members: with sharing on, the snapshot folder's `.acl` lists each roster member by WebID with Read (never a group: ACP ignores groups). A removed member loses Read at the next sync (60 s by default). The snapshot header does not name who saved unless `SNAPSHOT_SAVED_BY=true`.
 
 ## Secrets
 

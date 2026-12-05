@@ -25,6 +25,8 @@ const configure = (s) => {
   });
   roster = createRoster({
     fetch: agent.fetch,
+    // The handshake (member's profile says org:memberOf): plain fetch, never the agent's token.
+    profileFetch: s.require_handshake === false ? undefined : (url, init) => fetch(url, init),
     configUrl: s.config_url,
     collectiveIri: s.collective_iri,
     ttlMs: (s.ttl_seconds ?? 60) * 1000,
