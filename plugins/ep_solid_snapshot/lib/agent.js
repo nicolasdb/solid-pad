@@ -1,4 +1,5 @@
 'use strict';
+// Copied from ep_solid_collective/lib/agent.js (the two plugins share no package; kit ADR 004).
 /**
  * The collective's agent: a WebID in the collective's own pod, linked to its account, logging in
  * with client credentials (same flow as solid-css-overlay `mcp-connector/src/auth.js`).
