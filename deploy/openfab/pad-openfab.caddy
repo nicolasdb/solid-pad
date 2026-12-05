@@ -1,7 +1,9 @@
-# For openfab-lab/syntonie-gateway (sites/pad-openfab.caddy, or wherever sites live there).
-# The container joins the gateway's `proxy` network under the alias `pad-openfab` (PAD_NAME in its .env).
+# For openfab-lab/syntonie-gateway: caddy/sites/pad.caddy there.
+# The container joins the gateway's `gateway` network (PAD_NETWORK) under the alias `pad-openfab` (PAD_NAME).
 # Etherpad authorizes its HTTP API and static files whatever the plugins say: keep them off the internet.
 pad.openfab.be {
+	import security
+	import logs
 	@blocked path /api /api/* /admin /admin/* /oidc /oidc/* /stats /stats*
 	respond @blocked "Not found" 404
 	reverse_proxy pad-openfab:9001

@@ -1,23 +1,53 @@
 # Deploy the OpenFab pad (pad.openfab.be, Syntonie VPS)
 
-The pod (`openfab.pod.syntonie.be`) and the pad are on the same server, so the agent's reads stay local. Nothing here is automatic except what one script does when you run it.
+The first instance. Every step is kept here with what it found, so that once it works on OpenFab this page can become the generic procedure for the other CSS instances (Maps of Making VPS next): the **Instance facts** table is the part that changes per server.
 
-## Once, before the script
+## Instance facts
 
-1. **Image.** CI publishes `ghcr.io/nicolasdb/solid-pad:sha-<full commit>` on every push to `main`. A new GHCR package is private: make it public (package settings), or run `docker login ghcr.io` on the server.
-2. **Agent.** In the backoffice, mint an agent on the OpenFab pod, grant it **Write on `collective/snapshots/pad/`**, and create its client credentials (`AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET`). The agent must also read `collective/members.ttl` ("Turn on sharing" gives that).
-3. **Provider client.** `scripts/register-oidc-client.sh <issuer> https://pad.openfab.be` prints `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Use the issuer the OpenFab WebIDs (`id.openfab.be`) are served by.
-4. **Gateway.** Add `deploy/openfab/pad-openfab.caddy` to the Syntonie gateway (PR in openfab-lab/syntonie-gateway) and reload Caddy. `pad.openfab.be` must resolve to the VPS first (OVH DNS).
+| What | OpenFab (Syntonie VPS) | How it was found |
+|---|---|---|
+| Server | `ssh syntonie` (37.187.97.44), 2 GiB RAM | |
+| Pad URL | `https://pad.openfab.be` | A record already on the VPS (2026-12-05) |
+| Gateway | Caddy, repo `openfab-lab/syntonie-gateway`, one file per site in `caddy/sites/`, deployed by hand to `/srv/gateway` | |
+| Gateway network | `gateway` (not `proxy`) → `PAD_NETWORK=gateway` | `docker network ls` |
+| Upstream name | `pad-openfab:9001` (alias from `PAD_NAME`) | |
+| OIDC issuer | `https://pod.syntonie.be/` | `solid:oidcIssuer` in `https://id.openfab.be/profile/card` |
+| Collective | `https://openfab.pod.syntonie.be/collective.ttl#openfab` | public, `sc:roster <collective/members.ttl>` |
+| Image | `ghcr.io/nicolasdb/solid-pad:sha-<full commit>`, package public | anonymous pull of the manifest answers 200 |
 
-## The script
+To check on a new server: the gateway network's name, the issuer (`solid:oidcIssuer` of the collective's WebID, not a guess from the pod's host), DNS, free memory.
+
+## Steps
+
+Who does what: **C** = Claude Code (ssh and git), **N** = Nicolas (backoffice UI, secrets).
+
+| # | Step | Who | State |
+|---|---|---|---|
+| 1 | Image public on GHCR | N | done (found public 2026-12-05) |
+| 2 | DNS `pad.openfab.be` → VPS | N | done |
+| 3 | Gateway site: `deploy/openfab/pad-openfab.caddy` → `caddy/sites/pad.caddy` in syntonie-gateway (PR), copy to `/srv/gateway/caddy/sites/`, `caddy validate`, reload | C | |
+| 4 | Register the pad at the issuer: `scripts/register-oidc-client.sh https://pod.syntonie.be https://pad.openfab.be`, run on the server so the secret goes straight into `.env` | C | |
+| 5 | Agent in the backoffice: Write on `collective/snapshots/pad/`, Read on `collective/members.ttl` ("Turn on sharing"), client credentials | N | |
+| 6 | `sudo deploy/install.sh openfab sha-<full commit>`: creates `/srv/pad-openfab/` and `.env`, stops | C | |
+| 7 | Fill `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET`, `ADMIN_PASSWORD` (16+ chars) in `/srv/pad-openfab/.env` | N | |
+| 8 | Run the same command again: pulls and starts | N or C | |
+| 9 | `docs/manual-tests.md` with a member, a person not on the roster, a member without `org:memberOf` | N | |
+
+### Commands (step 6 and 8)
 
 ```sh
 git clone https://github.com/nicolasdb/solid-pad && cd solid-pad
 sudo deploy/install.sh openfab sha-<full commit>
 ```
 
-First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600) from `deploy/openfab/env.example`, and stops. Fill the empty values in that `.env`, run the same command again: it pulls the image and starts the pad. To update, run it with a new tag. It never overwrites a `.env`.
+First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600) from `deploy/openfab/env.example`, and stops. Fill the empty values, run the same command again: it pulls the image and starts the pad. To update, run it with a new tag. It never overwrites a `.env`.
 
-## Check
+## Log
 
-`docs/manual-tests.md`, with a member, a person not on the roster, and a member without `org:memberOf` in their profile.
+- 2026-12-05. PR 3 merged (image `sha-6692207ea73588532eba41c74b0be31cb5a02e0c`). Checked on the server before any run: the gateway's network is `gateway`, so the first `install.sh` (which required a network called `proxy`) would have stopped at once. The network's name is now `PAD_NETWORK` in `.env`. Issuer, DNS and the public image confirmed (facts above). The gateway site gains the gateway's own `import security` and `import logs`.
+
+## Open points
+
+- **One issuer.** Only WebIDs that sign in at `pod.syntonie.be` can enter (`docs/explanation/threat-model.md`). A member whose WebID is on another provider cannot, for now.
+- **Memory.** About 1.1 GiB free on the VPS before the pad; watch `docker stats` after the start.
+- **Snapshot folder.** `collective/snapshots/pad/` may not exist yet. Check where the backoffice grant lands (on `snapshots/` with `acl:default`, or on `pad/` itself) and that the first save creates the folder.

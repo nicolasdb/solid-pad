@@ -3,13 +3,13 @@
 #   sudo ./install.sh <name> <tag>        e.g.  sudo ./install.sh openfab sha-abc1234
 # Creates /srv/pad-<name>/ with compose.yml, and a .env (mode 600) from the template only if there
 # is none. It never overwrites a .env and never prints a secret. It starts the pad only when .env
-# has no empty required value. Needs docker, and the external docker network `proxy` (the gateway's).
+# has no empty required value. Needs docker, and the gateway's external docker network: PAD_NETWORK
+# in .env (`proxy` when unset; `gateway` on the Syntonie VPS).
 set -euo pipefail
 name=${1:?name, e.g. openfab}; tag=${2:?image tag, e.g. sha-<commit>}
 here=$(cd "$(dirname "$0")" && pwd)
 dir=/srv/pad-$name
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
-docker network inspect proxy >/dev/null 2>&1 || { echo "docker network 'proxy' not found: is the gateway up?" >&2; exit 1; }
 
 install -d -m 755 "$dir"
 install -m 644 "$here/../instance-template/compose.yml" "$dir/compose.yml"
@@ -19,6 +19,8 @@ if [ ! -f "$dir/.env" ]; then
   echo "created $dir/.env: fill in the empty values (secrets), then run this again"
 fi
 chmod 600 "$dir/.env"
+net=$(sed -n 's/^PAD_NETWORK=//p' "$dir/.env" | tail -n 1); net=${net:-proxy}
+docker network inspect "$net" >/dev/null 2>&1 || { echo "docker network '$net' not found: is the gateway up? (PAD_NETWORK in $dir/.env)" >&2; exit 1; }
 # PAD_TAG and PAD_NAME are the only values this script owns (PAD_NAME gives the gateway the pad's name: pad-<name>).
 if grep -q '^PAD_NAME=' "$dir/.env"; then sed -i "s|^PAD_NAME=.*|PAD_NAME=$name|" "$dir/.env"; else echo "PAD_NAME=$name" >> "$dir/.env"; fi
 if grep -q '^PAD_TAG=' "$dir/.env"; then sed -i "s|^PAD_TAG=.*|PAD_TAG=$tag|" "$dir/.env"; else echo "PAD_TAG=$tag" >> "$dir/.env"; fi
