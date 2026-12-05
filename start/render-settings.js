@@ -51,7 +51,19 @@ const renderSettings = (rawEnv) => {
     editOnly: false,
     disableIPlogging: true,
     showSettingsInAdminPage: false,
-    updateCheck: false,
+    // Etherpad 3.3 (found on the first deployment, OpenFab 2026-12-05):
+    // - its update check is `updates.tier` (`updateCheck` is gone: "Unknown Setting"); the pad's
+    //   page asked /api/version-status, which the gateway blocks, so every page logged a 404;
+    updates: {tier: 'off'},
+    // - a member who creates a pad got a "save your deletion token" pop-up: members do not delete
+    //   pads with tokens, the collective decides what to keep (and pop-ups are out, UX rules);
+    suppressPadDeletionTokenModal: true,
+    // - dark mode followed the device and swapped Etherpad's own colours over the skin's slots
+    //   (a dark editor on a light skin). Light by default (kit ADR 008) until pad.js switches
+    //   the skin's themes itself.
+    enableDarkMode: false,
+    // /stats is blocked at the gateway; nothing reads it.
+    enableMetrics: false,
     dbType: env.DB_TYPE || 'sqlite',
     dbSettings: JSON.parse(env.DB_SETTINGS || '{"filename": "/opt/etherpad-lite/var/etherpad.db"}'),
     users: {admin: {password: env.ADMIN_PASSWORD, is_admin: true}},
