@@ -25,7 +25,7 @@ Who does what: **C** = Claude Code (ssh and git), **N** = Nicolas (backoffice UI
 |---|---|---|---|
 | 1 | Image public on GHCR | N | done (found public 2026-12-05) |
 | 2 | DNS `pad.openfab.be` → VPS | N | done |
-| 3 | Gateway site: `deploy/openfab/pad-openfab.caddy` → `caddy/sites/pad.caddy` in syntonie-gateway (PR), copy to `/srv/gateway/caddy/sites/`, `caddy validate`, reload | C | |
+| 3 | Gateway site: `deploy/openfab/pad-openfab.caddy` → `caddy/sites/pad.caddy` in syntonie-gateway (PR), copy to `/srv/gateway/caddy/sites/`, `caddy validate`, reload | C | done 2026-12-05 (syntonie-gateway PR 8, deployed before merge) |
 | 4 | Register the pad at the issuer: `scripts/register-oidc-client.sh https://pod.syntonie.be https://pad.openfab.be`, run on the server so the secret goes straight into `.env` | C | |
 | 5 | Agent in the backoffice: Write on `collective/snapshots/pad/`, Read on `collective/members.ttl` ("Turn on sharing"), client credentials | N | |
 | 6 | `sudo deploy/install.sh openfab sha-<full commit>`: creates `/srv/pad-openfab/` and `.env`, stops | C | |
@@ -45,6 +45,7 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 ## Log
 
 - 2026-12-05. PR 3 merged (image `sha-6692207ea73588532eba41c74b0be31cb5a02e0c`). Checked on the server before any run: the gateway's network is `gateway`, so the first `install.sh` (which required a network called `proxy`) would have stopped at once. The network's name is now `PAD_NETWORK` in `.env`. Issuer, DNS and the public image confirmed (facts above). The gateway site gains the gateway's own `import security` and `import logs`.
+- 2026-12-05. Gateway: `/srv/gateway/caddy` matched syntonie-gateway `main` (md5), so only `sites/pad.caddy` was added: validated on a copy with the running Caddy image (`caddy validate`, `caddy fmt`), copied, `docker exec gateway-caddy caddy reload`. Certificate issued on the first request; `https://pad.openfab.be/` answers 502 (no container yet), `/api/…` 404, the other sites unchanged.
 
 ## Open points
 
