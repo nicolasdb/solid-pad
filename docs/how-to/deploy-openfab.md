@@ -46,7 +46,7 @@ Who does what: **C** = Claude Code (ssh and git), **N** = Nicolas (backoffice UI
 | 6 | `sudo deploy/install.sh openfab sha-<full commit>`: creates `/srv/pad-openfab/` and `.env`, stops | C | done 2026-12-05 (checkout of PR 4 in `~debian/solid-pad`) |
 | 7 | Fill `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET` in `/srv/pad-openfab/.env` (`sudo nano`) | N | done 2026-12-05 |
 | 8 | Run the same command again: pulls and starts | N or C | done 2026-12-05: healthy in ~45 s, 228 MiB, `/` → 303 to the sign-in, `/admin` 404 |
-| 9 | `docs/manual-tests.md` with a member, a person not on the roster, a member without `org:memberOf` | N | |
+| 9 | `docs/manual-tests.md` with a member, a person not on the roster, a member without `org:memberOf` | N | partly, 2026-12-05: member signs in, edits, button save lands on the pod. Outsider and missing `memberOf`: to do |
 
 ### Commands (step 6 and 8)
 
@@ -66,6 +66,9 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-05. Agent: an app token `solid-pad` for `intern-agent#me` made on `pod.syntonie.be/.account/` (the backoffice's connector button would not have shown the secret). Grant: "edit" on `collective/snapshots/`, `pad/` not created yet: the first save says whether the agent creates it (to record here). Pad started: OIDC discovery OK, sign-in redirects to `pod.syntonie.be/.oidc/auth` with the registered client. Memory after start: 865 MiB available.
 
 - 2026-12-05, **temporary state**. To test with the one real member (WebID on `pod.nicolasdb.eu`): `OIDC_ISSUER=https://pod.nicolasdb.eu/` with its own client (`4C4Hshuyyi5PrkzJJmDTX`), and `AGENT_OIDC_ISSUER=https://pod.syntonie.be/`. Without that last line the agent's token (minted on syntonie) is sent to the wrong issuer: no roster, everyone refused, which looks like a sign-in bug. The syntonie client is kept as `#SYNTONIE` lines in `.env` (and `.env.bak-syntonie-issuer`). Rollback: uncomment those, drop the nicolasdb lines, `docker compose up -d`. While this lasts, WebIDs on `pod.syntonie.be` cannot sign in.
+
+- 2026-12-05. **Agent session expired** after ~20 min: every roster read 401, everyone refused ("roster unreadable … denying everyone"). Client credentials have no refresh token; `lib/agent.js` never signed in again. Fixed in PR 5 (sign in again before expiry, once on 401); meanwhile a `docker compose restart` buys a fresh session.
+- 2026-12-05. **First save** (button, pad `supertestOIDC`, revision 16): `collective/snapshots/pad/supertestOIDC.md` written, header source/revision/saved, readable in the backoffice. **`pad/` did not exist: the agent's PUT created it**, the grant being "edit" on `collective/snapshots/` (inherited). So an install needs no folder step; the grant can sit on `snapshots/`. Browser console: `GET /api/version-status` fails (the gateway blocks `/api`, Etherpad 3.3's update notice asks it), and missing i18n strings for the timeslider: both cosmetic, to fix in the skin/settings slice.
 
 ## Open points
 
