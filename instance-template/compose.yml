@@ -22,3 +22,6 @@ volumes:
 networks:
   proxy:
     external: true
+    # The gateway's Docker network. Its name differs per server (Syntonie VPS: `gateway`):
+    # PAD_NETWORK in .env, `proxy` when unset.
+    name: ${PAD_NETWORK:-proxy}
