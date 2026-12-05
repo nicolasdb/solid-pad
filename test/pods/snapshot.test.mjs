@@ -15,7 +15,7 @@ const make = (pad) => {
   const db = new Map();
   return createSnapshotter({
     fetch: agent.fetch,
-    target: createTarget({podRoot: cast.coll.pod}),
+    target: createTarget({podRoot: cast.coll.pod, padsPath: 'collective/snapshots/pad/'}),
     store: {get: async (k) => db.get(k), set: async (k, v) => { db.set(k, v); }},
     readPad: async () => pad,
     sourceUrlFor: (id) => `https://pad.example/p/${id}`,
@@ -61,7 +61,7 @@ describe('snapshots on a real pod', () => {
   it('an agent without a rule on collective/snapshots/pad/ cannot write there (the server says no)', async () => {
     const mallory = createAgent({clientId: cast.mallory.id, clientSecret: cast.mallory.secret, oidcIssuer: base});
     const s = createSnapshotter({
-      fetch: mallory.fetch, target: createTarget({podRoot: cast.coll.pod}),
+      fetch: mallory.fetch, target: createTarget({podRoot: cast.coll.pod, padsPath: 'collective/snapshots/pad/'}),
       store: {get: async () => undefined, set: async () => {}}, readPad: async () => ({revision: 1, html: 'x'}),
       sourceUrlFor: () => 'x', logger: {info() {}},
     });
@@ -76,7 +76,7 @@ const {put, rosterTtl} = await import('./cast.mjs');
 describe('sharing: collective/snapshots/pad/.acl follows the roster', () => {
   const roster = createRoster({fetch: agent.fetch, configUrl: cast.coll.pod + 'collective.ttl', ttlMs: 0, staleMs: 0, logger: {warn() {}, error() {}, info() {}}});
   const sync = createAclSync({
-    fetch: agent.fetch, target: createTarget({podRoot: cast.coll.pod}), agentWebId: cast.agent.webId, owners: [cast.coll.webId], roster,
+    fetch: agent.fetch, target: createTarget({podRoot: cast.coll.pod, padsPath: 'collective/snapshots/pad/'}), agentWebId: cast.agent.webId, owners: [cast.coll.webId], roster,
     logger: {info() {}, warn() {}},
   });
   const readAs = async (person, url) => { const s = await signIn(base, person); const r = await s.fetch(url); await s.logout(); return r.status; };
@@ -107,7 +107,7 @@ describe('sharing: collective/snapshots/pad/.acl follows the roster', () => {
   it('does not touch a pod-level ACL or a member pod: it only ever addresses collective/snapshots/pad/.acl', async () => {
     const calls = [];
     const spy = async (u, i) => { calls.push([u, i?.method || 'GET']); return agent.fetch(u, i); };
-    const s2 = createAclSync({fetch: spy, target: createTarget({podRoot: cast.coll.pod}), agentWebId: cast.agent.webId, owners: [cast.coll.webId], roster, logger: {info() {}, warn() {}}});
+    const s2 = createAclSync({fetch: spy, target: createTarget({podRoot: cast.coll.pod, padsPath: 'collective/snapshots/pad/'}), agentWebId: cast.agent.webId, owners: [cast.coll.webId], roster, logger: {info() {}, warn() {}}});
     await s2.run();
     for (const [u] of calls.filter(([u]) => u.endsWith('.acl'))) expect(u).toBe(cast.coll.pod + 'collective/snapshots/pad/.acl');
   });

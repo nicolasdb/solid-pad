@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Who may read the snapshots: `<pod>/pads/.acl`, kept in step with the roster.
+ * Who may read the snapshots: `<snapshot folder>/.acl`, kept in step with the roster.
  *
  * Rules from solid-kit ADR 003 and 006, kept as code:
  *  - WAC, hand-written Turtle, ONE WEBID PER RULE, never a group (ACP ignores groups silently).
@@ -8,7 +8,7 @@
  *  - Conditional write (`If-Match`), so two writers cannot overwrite each other.
  *  - A REFUSAL, never a rewrite, when the existing .acl holds anything we cannot represent
  *    (a class, a group, another target, an origin): a human put it there for a reason.
- *  - At least one HUMAN owner keeps Control: the agent holds Control on pads/ only to keep this
+ *  - At least one HUMAN owner keeps Control: the agent holds Control on the snapshot folder only to keep this
  *    file in step, and must never be the only one who can change it.
  *
  * What is written: the agent (Read, Write, Control), each owner (Read, Write, Control), each
