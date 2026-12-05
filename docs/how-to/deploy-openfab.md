@@ -65,6 +65,8 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 
 - 2026-12-05. Agent: an app token `solid-pad` for `intern-agent#me` made on `pod.syntonie.be/.account/` (the backoffice's connector button would not have shown the secret). Grant: "edit" on `collective/snapshots/`, `pad/` not created yet: the first save says whether the agent creates it (to record here). Pad started: OIDC discovery OK, sign-in redirects to `pod.syntonie.be/.oidc/auth` with the registered client. Memory after start: 865 MiB available.
 
+- 2026-12-05, **temporary state**. To test with the one real member (WebID on `pod.nicolasdb.eu`): `OIDC_ISSUER=https://pod.nicolasdb.eu/` with its own client (`4C4Hshuyyi5PrkzJJmDTX`), and `AGENT_OIDC_ISSUER=https://pod.syntonie.be/`. Without that last line the agent's token (minted on syntonie) is sent to the wrong issuer: no roster, everyone refused, which looks like a sign-in bug. The syntonie client is kept as `#SYNTONIE` lines in `.env` (and `.env.bak-syntonie-issuer`). Rollback: uncomment those, drop the nicolasdb lines, `docker compose up -d`. While this lasts, WebIDs on `pod.syntonie.be` cannot sign in.
+
 ## Open points
 
 - **Members on other providers cannot sign in (blocker for the real collective).** The one member today, Nicolas (`pod.nicolasdb.eu`, issuer `https://pod.nicolasdb.eu/`), says `org:memberOf` OpenFab but is sent to `pod.syntonie.be`'s login. Test with a person on `pod.syntonie.be`; several issuers is the next slice (a design change).
