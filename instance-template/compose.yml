@@ -12,7 +12,10 @@ services:
     volumes:
       # Etherpad's database. Back it up (docs/how-to/back-up.md): pads live here unencrypted.
       - pad-data:/opt/etherpad-lite/var
-    networks: [proxy]
+    networks:
+      proxy:
+        # A name of its own on the shared proxy network: several pads (and other services) may live there.
+        aliases: ["pad-${PAD_NAME:-pad}"]
     # Never published on a host port: only the gateway reaches it.
 volumes:
   pad-data:
