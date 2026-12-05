@@ -6,5 +6,5 @@ pad.example.org {
 	respond @blocked "Not found" 404
 
 	# WebSockets (socket.io) pass through reverse_proxy without extra settings.
-	reverse_proxy pad:9001
+	reverse_proxy pad-<name>:9001
 }
