@@ -13,6 +13,8 @@ The first instance. Every step is kept here with what it found, so that once it 
 | Upstream name | `pad-openfab:9001` (alias from `PAD_NAME`) | |
 | OIDC issuer | `https://pod.syntonie.be/` | `solid:oidcIssuer` in `https://id.openfab.be/profile/card` |
 | Collective | `https://openfab.pod.syntonie.be/collective.ttl#openfab` | public, `sc:roster <collective/members.ttl>` |
+| Collective's WebID | `https://id.openfab.be/profile/card#me` (signs in at the issuer; `pim:storage` the pod) | the consent screen offers only this one |
+| What a member's `org:memberOf` must name | the collective IRI above (`collective.ttl#openfab`), not the WebID | `parseMemberOf` compares with the `sc:Collective` of `COLLECTIVE_URL` |
 | Image | `ghcr.io/nicolasdb/solid-pad:sha-<full commit>`, package public | anonymous pull of the manifest answers 200 |
 
 To check on a new server: the gateway network's name, the issuer (`solid:oidcIssuer` of the collective's WebID, not a guess from the pod's host), DNS, free memory.
@@ -26,10 +28,10 @@ Who does what: **C** = Claude Code (ssh and git), **N** = Nicolas (backoffice UI
 | 1 | Image public on GHCR | N | done (found public 2026-12-05) |
 | 2 | DNS `pad.openfab.be` → VPS | N | done |
 | 3 | Gateway site: `deploy/openfab/pad-openfab.caddy` → `caddy/sites/pad.caddy` in syntonie-gateway (PR), copy to `/srv/gateway/caddy/sites/`, `caddy validate`, reload | C | done 2026-12-05 (syntonie-gateway PR 8, deployed before merge) |
-| 4 | Register the pad at the issuer: `scripts/register-oidc-client.sh https://pod.syntonie.be https://pad.openfab.be`, run on the server so the secret goes straight into `.env` | C | |
+| 4 | Register the pad at the issuer, after step 6 (the `.env` must exist): `sudo sh deploy/register-oidc.sh openfab <tag>` writes `OIDC_CLIENT_ID`/`SECRET` and a generated `ADMIN_PASSWORD` into `.env`, prints no secret | C | done 2026-12-05 (client id `b0qqL5KzW3arY_327mXfA`) |
 | 5 | Agent in the backoffice: Write on `collective/snapshots/pad/`, Read on `collective/members.ttl` ("Turn on sharing"), client credentials | N | |
-| 6 | `sudo deploy/install.sh openfab sha-<full commit>`: creates `/srv/pad-openfab/` and `.env`, stops | C | |
-| 7 | Fill `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET`, `ADMIN_PASSWORD` (16+ chars) in `/srv/pad-openfab/.env` | N | |
+| 6 | `sudo deploy/install.sh openfab sha-<full commit>`: creates `/srv/pad-openfab/` and `.env`, stops | C | done 2026-12-05 (checkout of PR 4 in `~debian/solid-pad`) |
+| 7 | Fill `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET` in `/srv/pad-openfab/.env` (`sudo nano`) | N | |
 | 8 | Run the same command again: pulls and starts | N or C | |
 | 9 | `docs/manual-tests.md` with a member, a person not on the roster, a member without `org:memberOf` | N | |
 
@@ -46,6 +48,7 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 
 - 2026-12-05. PR 3 merged (image `sha-6692207ea73588532eba41c74b0be31cb5a02e0c`). Checked on the server before any run: the gateway's network is `gateway`, so the first `install.sh` (which required a network called `proxy`) would have stopped at once. The network's name is now `PAD_NETWORK` in `.env`. Issuer, DNS and the public image confirmed (facts above). The gateway site gains the gateway's own `import security` and `import logs`.
 - 2026-12-05. Gateway: `/srv/gateway/caddy` matched syntonie-gateway `main` (md5), so only `sites/pad.caddy` was added: validated on a copy with the running Caddy image (`caddy validate`, `caddy fmt`), copied, `docker exec gateway-caddy caddy reload`. Certificate issued on the first request; `https://pad.openfab.be/` answers 502 (no container yet), `/api/…` 404, the other sites unchanged.
+- 2026-12-05. Step 6 then 4 (the order matters: registration writes into the `.env` that install.sh creates). The client was registered with node from the pad's image, so the host needs none and no secret crossed the session. The pod still has CSS's own `openfab.pod.syntonie.be/profile/card#me` (a foaf:Person with no issuer): not the collective's WebID, not used by the pad.
 
 ## Open points
 
