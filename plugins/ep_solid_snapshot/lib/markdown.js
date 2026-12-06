@@ -13,6 +13,12 @@
  * asked on pad.openfab.be). Before, it came out escaped ("\# Title"). The cost: text that looks
  * like Markdown by accident is read as Markdown.
  *
+ * Lists: Etherpad writes a nested list as a SIBLING of the item it belongs to
+ * (`<ul><li>a</li><ul><li>b</li></ul></ul>`, ExportHtml.ts), not inside it, so Turndown lost
+ * the nesting and counted the inner list as an item (the next number skipped one). A list inside a
+ * list is indented four spaces; items are numbered among <li> only; Etherpad's "indent" list
+ * (the Tab key, no bullet) gives plain lines.
+ *
  * Lines: a pad is a list of lines, not of paragraphs. One `<br>` is a hard line break (two
  * trailing spaces, CommonMark); two or more in a row are a paragraph break. Before 2026-12-06
  * the trailing-space cleanup also removed Turndown's hard breaks, so "User / maker / Password"
@@ -25,6 +31,31 @@ const makeService = () => {
   const td = new TurndownService({headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*', strongDelimiter: '**'});
   td.escape = (text) => text;
   td.addRule('br', {filter: 'br', replacement: () => `${HB}\n`});
+  const isList = (n) => n && (n.nodeName === 'UL' || n.nodeName === 'OL');
+  const isIndent = (n) => n && n.nodeName === 'UL' && /(^|\s)indent(\s|$)/.test(n.getAttribute('class') || '');
+  td.addRule('nestedList', {
+    filter: (node) => isList(node) && isList(node.parentNode),
+    replacement: (content, node) => {
+      const body = content.replace(/^\n+|\n+$/g, '');
+      return `${isIndent(node) ? body : body.replace(/^(?=.)/gm, '    ')}\n`;
+    },
+  });
+  td.addRule('listItem', {
+    filter: 'li',
+    replacement: (content, node, options) => {
+      const parent = node.parentNode;
+      const text = content.replace(/^\n+/, '').replace(/\n+$/, '\n').replace(/\n(?=.)/gm, '\n    ');
+      if (isIndent(parent)) return `${text.replace(/\n$/, '')}${HB}\n`;
+      let prefix = `${options.bulletListMarker} `;
+      if (parent.nodeName === 'OL') {
+        let i = 0;
+        for (let s = node.previousElementSibling; s; s = s.previousElementSibling) if (s.nodeName === 'LI') i++;
+        const start = Number(parent.getAttribute('start')) || 1;
+        prefix = `${start + i}. `;
+      }
+      return `${prefix}${text}${/\n$/.test(text) ? '' : '\n'}`;
+    },
+  });
   td.addRule('strike', {filter: ['del', 's', 'strike'], replacement: (content) => (content.trim() ? `~~${content}~~` : content)});
   return td;
 };
@@ -38,6 +69,7 @@ const htmlToMarkdown = (html) => {
       .replace(/\uE000\n/g, '  \n') // one <br>: a hard line break
       .replace(/\uE000/g, '')
       .replace(/\n{3,}/g, '\n\n')
+      .replace(/ +\n\n/g, '\n\n') // no hard break before a paragraph break
       .trim();
   return `${md}\n`;
 };

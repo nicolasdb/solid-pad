@@ -32,6 +32,17 @@ describe('htmlToMarkdown (Etherpad getHTML shapes)', () => {
     expect(htmlToMarkdown('# PRUSALINK<br>**test** and _it_<br><br>1. one<br>2. two<br>- a'))
         .toBe('# PRUSALINK  \n**test** and _it_\n\n1. one  \n2. two  \n- a\n');
   });
+  it('nests a list written as a sibling, the way Etherpad writes it (2026-12-06)', () => {
+    // Before: "- a\n\n- b": the nesting was lost.
+    expect(htmlToMarkdown('<ul class="bullet"><li>a</li><ul class="bullet"><li>b</li><li>c</li></ul><li>d</li></ul>'))
+        .toBe('- a\n    - b\n    - c\n- d\n');
+    // Numbers count items only (before: "two" became 3.).
+    expect(htmlToMarkdown('<ol class="number"><li>one</li><ol class="number"><li>sub</li></ol><li>two</li></ol>'))
+        .toBe('1. one\n    1. sub\n2. two\n');
+  });
+  it('gives plain lines for an indent list (Tab, no bullet)', () => {
+    expect(htmlToMarkdown('<ul class="indent" style="list-style-type: none;"><li>x</li><li>y</li></ul>')).toBe('x  \ny\n');
+  });
   it('does not pass HTML through', () => {
     expect(htmlToMarkdown('<script>alert(1)</script>text')).not.toMatch(/<script>/);
   });
