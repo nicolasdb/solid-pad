@@ -108,3 +108,31 @@ body nav {
 }
 #go2Name [type="submit"]:hover { background-color: var(--accent); filter: brightness(0.9); }
 .recent-pad:hover a { color: var(--accent); }
+
+/*
+ * Notices. Colibris paints every notice that is not an error in the accent (gritter.css:
+ * --primary-color). With a red accent (OpenFab) a successful save read as an error
+ * (2026-12-06). A notice is now a neutral card; an error (class "error") is the only one in
+ * the danger colours. The kit has no success slot, and state-* tokens are protected meaning.
+ */
+.gritter-item:not(.error) .popup-content {
+  background-color: var(--surface-elevated);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border-control);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+}
+.gritter-item:not(.error) .gritter-close .buttonicon { color: var(--text-primary); }
+.gritter-item.error .popup-content {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+  border: var(--border-width) solid var(--danger);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+}
+.gritter-item.error .gritter-close .buttonicon { color: var(--danger); }
+/* Notices appear at once too (colibris: scale 0.8 to 1 with an overshoot, set !important). */
+#gritter-container .gritter-item.popup > .popup-content {
+  transform: none !important;
+  transition: none !important;
+}
