@@ -17,6 +17,11 @@ pad.openfab.be {
 			path /
 			not header Cookie *express_sid=*
 		}
+		# The landing must not be served from the browser's cache: after a sign-in, the callback sends
+		# the person to /, now WITH the cookie, and a cached landing hid the pad until a manual
+		# refresh (2026-12-06). no-cache makes the browser ask again, with the cookie.
+		header @front Cache-Control "no-cache"
+		header @front Vary "Cookie"
 		rewrite @front /_landing/index.html
 		handle /_landing/* {
 			root * /srv/www/pad.openfab.be
