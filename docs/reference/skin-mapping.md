@@ -22,3 +22,9 @@ Colibris's "tones" are semantic (super-light = the lightest surface, dark = seco
 On a bump of Etherpad, run `scripts/smoke.sh` with `SHOTS` and look at both screenshots: a variable that moved shows up as colibris's own green (`#64d29b`) or grey.
 
 Seen in the screenshots (2026-12-04): toolbar, editor, popups and the userlist take the kit's colours in the default skin and in Maps of Making's (paper, ink, Inter Tight, JetBrains Mono). The home page and the timeslider are mapped the same way but not yet looked at.
+
+Seen on pad.openfab.be (2026-12-06): the home page of Etherpad 3.x mostly ignores these variables. It has its own palette (`index.css`: a green-to-indigo gradient on `.body`, `#16a34a` logo, Tailwind-like radii) and no font at all. `map.css` now maps those selectors onto the slots too, sets `body` to `--font-body` and titles to `--font-display`. `index.js` replaces the header's hard-coded "Etherpad" with the instance title (`PAD_TITLE`).
+
+Motion: colibris opens popups and dropdowns with a 0.3 s scale overshoot (`static/css/pad/popup.css`, `form.css`). `map.css` turns it off (same selectors, `transition: none; transform: none`): menus open at once.
+
+Notices (gritter): colibris paints every non-error notice in `--primary-color`; with OpenFab's red accent a successful save looked like an error. `map.css` draws a notice as a neutral card (`--surface-elevated`, `--text-primary`, `--border-control`) and an error (class `error`) in `--danger`/`--danger-soft`. The snapshot button marks its failures `error`.
