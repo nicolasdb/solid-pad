@@ -35,7 +35,9 @@ describe('makeGuard: no request into the gateway network (SSRF)', () => {
     }
   });
   it('refuses a public-looking name that resolves to a private, loopback or link-local address', async () => {
-    for (const a of ['10.1.2.3', '172.20.0.4', '192.168.1.1', '127.0.0.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1']) {
+    for (const a of ['10.1.2.3', '172.20.0.4', '192.168.1.1', '127.0.0.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1',
+      // IPv6 forms the first version let through (review 2026-12-06): only global unicast passes now.
+      '::127.0.0.1', '::7f00:1', '::ffff:0:7f00:1', '64:ff9b:1::a00:1', '2002:7f00:1::1', '2001:db8::1', 'fec0::1', '100::1']) {
       await expect(t.makeGuard({lookup: lookupTo(a)})('https://evil.example.org/'), a).rejects.toThrow(t.SignInError);
     }
   });
@@ -58,6 +60,28 @@ const ME = 'https://pod.example.org/alice/profile/card#me';
 const DOC = 'https://pod.example.org/alice/profile/card';
 const profile = (issuers, subject = '<#me>') => `@prefix solid: <http://www.w3.org/ns/solid/terms#>.
 ${subject} solid:oidcIssuer ${issuers.map((i) => `<${i}>`).join(', ')}.`;
+
+describe('safeLookup and the size cap: checked again at connect time, bounded answers', () => {
+  it('refuses a name whose addresses are not all public (DNS rebinding after the guard)', async () => {
+    const cb = vi.fn();
+    t.safeLookup((h, o, done) => done(null, [{address: '93.184.216.34', family: 4}, {address: '127.0.0.1', family: 4}]))('x.example', {}, cb);
+    expect(cb.mock.calls[0][0].code).toBe('ENOTPUBLIC');
+  });
+  it('answers in the shape the connector asked for', () => {
+    const lookup = (h, o, done) => done(null, [{address: '93.184.216.34', family: 4}]);
+    const one = vi.fn(); t.safeLookup(lookup)('x.example', {}, one);
+    expect(one).toHaveBeenCalledWith(null, '93.184.216.34', 4);
+    const all = vi.fn(); t.safeLookup(lookup)('x.example', {all: true}, all);
+    expect(all).toHaveBeenCalledWith(null, [{address: '93.184.216.34', family: 4}]);
+  });
+  it('refuses an answer larger than the cap', async () => {
+    const f = t.guardedFetch({guard: async () => {}, baseFetch: async () => new Response('x'.repeat(2048)), maxBytes: 1024});
+    await expect(f('https://a.example/')).rejects.toThrow(t.SignInError);
+    const g = t.guardedFetch({guard: async () => {}, baseFetch: async () => new Response('ok', {status: 201})});
+    const res = await g('https://a.example/');
+    expect([res.status, await res.text(), res instanceof Response]).toEqual([201, 'ok', true]);
+  });
+});
 
 describe('parseOidcIssuers', () => {
   it('reads a relative <#me> against the document, and several issuers', () => {
@@ -110,6 +134,11 @@ describe('resolveIssuer: from what was typed to a provider', () => {
         .rejects.toThrow(/No Solid provider/);
     await expect(t.resolveIssuer('internal.example.org', {discover: vi.fn(async () => { throw new t.SignInError('not public'); }), fetchFn: vi.fn()}))
         .rejects.toThrow(/not public/);
+  });
+  it('refuses a /.well-known/ address (a forged document could claim another issuer)', async () => {
+    const discover = vi.fn();
+    await expect(t.resolveIssuer('https://evil.example/.well-known/openid-configuration', {discover, fetchFn: vi.fn()})).rejects.toThrow(t.SignInError);
+    expect(discover).not.toHaveBeenCalled();
   });
   it('a WebID whose profile names no provider is refused', async () => {
     await expect(t.resolveIssuer(ME, {discover: vi.fn(), fetchFn: fetchReturning(profile([]).replace(/solid:oidcIssuer \./, ''))}))

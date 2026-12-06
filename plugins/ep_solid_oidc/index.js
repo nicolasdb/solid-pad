@@ -20,10 +20,22 @@ let settings;
 // Ready once settings are valid. Provider configurations are discovered per issuer, on first use,
 // and cached (bounded: an unauthenticated endpoint must not grow memory without limit).
 let ready = false;
-const configs = new Map(); // issuer -> {config, at}
+// The default provider's configuration lives apart from the cache: nothing a stranger types can
+// evict or replace it (review 2026-12-06: a forged discovery document overwrote it).
+let defaultConfig = null; // {config, at}
+const configs = new Map(); // exact issuer URL (href) -> {config, at}, other providers only
 const CONFIG_TTL_MS = 60 * 60 * 1000;
 const MAX_CONFIGS = 50;
+const TIMEOUT_S = 8;
 let guardedFetchFn = null;
+let publicFetchForTesting = null;
+// Sign-ins being resolved at once: /login is unauthenticated and each one fetches up to three
+// documents from addresses a stranger chose.
+let resolving = 0;
+const MAX_RESOLVING = 20;
+const defaultHref = () => new URL(settings.issuer).href;
+// For log lines: never a raw value from outside (newlines would forge log entries).
+const q = (v) => JSON.stringify(String(v).slice(0, 300));
 // openid-client@6 is ESM-only, so it must be loaded with a dynamic import from
 // this CommonJS module. The reference is cached after the first call.
 let oidc = null;
@@ -166,9 +178,10 @@ const clientIdUrl = () => endpointUrl('client.jsonld');
 // if the instance has one (OIDC_CLIENT_ID/SECRET); everywhere else the pad is a public client
 // named by its Client ID Document, with PKCE and no secret (Solid-OIDC §5). All three providers
 // we run advertise token_endpoint_auth_methods_supported "none" (checked 2026-12-06).
-const clientFor = (serverMetadata) => {
-  if (settings.client_id && settings.client_secret &&
-      issuerLib.sameIssuer(serverMetadata.issuer, settings.issuer)) {
+// "Default" means discovered FROM settings.issuer, never "claims to be it" in its metadata: the
+// secret must never be sent to a token endpoint a stranger's document names.
+const clientFor = (serverMetadata, isDefault) => {
+  if (isDefault && settings.client_id && settings.client_secret) {
     const method = pickAuthMethod(serverMetadata.token_endpoint_auth_methods_supported,
         settings.token_endpoint_auth_method);
     return {clientId: settings.client_id, clientAuth: clientAuthFor(method, settings.client_secret), method};
@@ -178,28 +191,61 @@ const clientFor = (serverMetadata) => {
 };
 
 // Discovery for one issuer, through the guarded fetch: discovery itself, and later the token
-// endpoint the provider names, are requests to addresses a stranger chose.
+// endpoint and keys the provider names, are requests to addresses a stranger chose.
+//
+// The document must say it IS the provider at this address: its `issuer` equal to the URL it was
+// fetched for, exactly. openid-client does not check that for a URL containing /.well-known/
+// (nor for a few Microsoft hosts): a forged document could otherwise claim pod.syntonie.be's
+// issuer, point the token endpoint at its own server, mint an id_token with `iss` =
+// pod.syntonie.be and a member's WebID, and pass the profile check (the member's profile does
+// name pod.syntonie.be). Found by review with a working proof of concept, 2026-12-06.
 const configFor = async (issuerUrl) => {
   const url = new URL(issuerUrl);
   if (url.search || url.hash) throw new SignInError('A provider address has no query or fragment.');
+  if (url.pathname.includes('/.well-known/')) throw new SignInError('A provider address is not a /.well-known/ document.');
   const key = url.href;
-  const hit = configs.get(key);
+  const isDefault = key === defaultHref();
+  const hit = isDefault ? defaultConfig : configs.get(key);
   if (hit && Date.now() - hit.at < CONFIG_TTL_MS) return hit.config;
-  const options = {[oidc.customFetch]: guardedFetchFn};
+  const options = {[oidc.customFetch]: guardedFetchFn, timeout: TIMEOUT_S};
   // openid-client@6 rejects http:// issuers; the guard only lets http through for the
-  // operator's default issuer (localhost in the smoke run).
+  // operator's default issuer when it is http (localhost in the smoke run).
   if (url.protocol === 'http:') options.execute = [oidc.allowInsecureRequests];
   const probe = await oidc.discovery(url, 'probe', undefined, undefined, options);
-  const serverMetadata = probe.serverMetadata();
-  const {clientId, clientAuth, method} = clientFor(serverMetadata);
+  const discovered = probe.serverMetadata();
+  let claimed;
+  try { claimed = new URL(discovered.issuer).href; } catch (e) { claimed = null; }
+  if (claimed !== key) {
+    logger.warn(`Refused provider ${q(key)}: its document claims issuer ${q(discovered.issuer)}.`);
+    throw new SignInError('This provider\'s configuration names another provider.');
+  }
+  // Every provider we accept must say which issuer answered the authorization request (RFC 9207):
+  // without `iss` in the callback, a provider could relay another one's code (mix-up). The
+  // default provider keeps what it advertises (CSS 7 sends it).
+  const serverMetadata = isDefault ? discovered : {...discovered, authorization_response_iss_parameter_supported: true};
+  const {clientId, clientAuth, method} = clientFor(serverMetadata, isDefault);
   const config = new oidc.Configuration(serverMetadata, clientId, undefined, clientAuth);
   config[oidc.customFetch] = guardedFetchFn;
+  config.timeout = TIMEOUT_S;
   if (isHttp(serverMetadata.issuer)) oidc.allowInsecureRequests(config);
-  if (configs.size >= MAX_CONFIGS) configs.delete(configs.keys().next().value);
-  configs.set(key, {config, at: Date.now()});
-  if (!issuerLib.sameIssuer(serverMetadata.issuer, key)) configs.set(serverMetadata.issuer, {config, at: Date.now()});
-  logger.info(`Provider ${serverMetadata.issuer}: client ${clientId}, token endpoint auth ${method}.`);
+  // Check the id_token's signature against the provider's keys (openid-client v6 does not by
+  // default: it trusts the TLS channel to the token endpoint). The key fetch goes through the
+  // guarded fetch like everything else.
+  if (typeof oidc.enableNonRepudiationChecks === 'function') oidc.enableNonRepudiationChecks(config);
+  const entry = {config, at: Date.now()};
+  if (isDefault) {
+    defaultConfig = entry;
+  } else {
+    configs.delete(key);
+    if (configs.size >= MAX_CONFIGS) configs.delete(configs.keys().next().value);
+    configs.set(key, entry);
+  }
+  logger.info(`Provider ${q(key)}: client ${q(clientId)}, token endpoint auth ${method}.`);
   return config;
+};
+
+const sameOrigin = (u) => {
+  try { return u != null && new URL(u).origin === new URL(settings.base_url).origin; } catch (e) { return false; }
 };
 
 // A short page for a sign-in that cannot go on. Only our own message (never fetched content).
@@ -219,6 +265,7 @@ exports.init_ep_solid_oidc = async (hookName, {logger: l}) => {
 exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}}}) => {
   ready = false;
   configs.clear();
+  defaultConfig = null;
   settings = null;
   await loadOidc();
   if (!validSettings(s)) {
@@ -242,14 +289,21 @@ exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}}}) => 
   if (!settings.base_url.endsWith('/')) settings.base_url += '/';
   logger.debug('Settings:', {...settings, client_secret: '********'});
   const caBundle = loadCaBundle(settings.ca);
-  const baseFetch = caBundle ? buildCustomFetch(caBundle) : fetch;
+  // Requests to strangers' addresses connect only to public addresses (checked again at connect
+  // time: DNS rebinding). The default provider is trusted only when it is http, i.e. a local
+  // test setup; an https default goes through the same guard as everyone.
+  const defaultOrigin = new URL(settings.issuer).origin;
+  const trustedOrigins = defaultOrigin.startsWith('http:') ? [defaultOrigin] : [];
+  const publicDispatcher = new undici.Agent({connect: {lookup: issuerLib.safeLookup(), ...(caBundle ? {ca: caBundle} : {})}});
+  const publicFetch = publicFetchForTesting || ((u, o) => undici.fetch(u, {...o, dispatcher: publicDispatcher}));
+  const trustedFetch = caBundle ? buildCustomFetch(caBundle) : fetch;
   guardedFetchFn = issuerLib.guardedFetch({
-    guard: issuerLib.makeGuard({trustedOrigins: [new URL(settings.issuer).origin]}),
-    baseFetch,
+    guard: issuerLib.makeGuard({trustedOrigins}),
+    baseFetch: (u, o) => (trustedOrigins.includes(new URL(String(u)).origin) ? trustedFetch(u, o) : publicFetch(u, o)),
   });
   ready = true;
   // Warm the default provider; a failure here is retried at the first sign-in.
-  try { await configFor(settings.issuer); } catch (err) { logger.warn(`Default provider not reachable yet: ${err.message}`); }
+  try { await configFor(settings.issuer); } catch (err) { logger.warn(`Default provider not reachable yet: ${q(err.message)}`); }
 };
 
 exports.expressCreateServer = (hookName, {app}) => {
@@ -276,18 +330,21 @@ exports.expressCreateServer = (hookName, {app}) => {
         idTokenExpected: true,
       });
       const claims = tokens.claims();
-      // The identity comes from the verified id_token, never from a userinfo call: Community
-      // Solid Server 7 has no userinfo endpoint (found in the spike, docs/spike.md), and
-      // openid-client throws on the missing metadata. The id_token's signature, issuer, audience,
-      // nonce and expiry were all checked by authorizationCodeGrant above.
-      const userinfo = identityFromClaims(tokens.claims());
+      // The identity comes from the id_token, never from a userinfo call: Community Solid Server 7
+      // has no userinfo endpoint (found in the spike, docs/spike.md), and openid-client throws on
+      // the missing metadata. authorizationCodeGrant checked its issuer, audience, nonce and
+      // expiry, and its signature (enableNonRepudiationChecks in configFor; openid-client v6 does
+      // not check signatures by default, review 2026-12-06).
+      const identity = identityFromClaims(tokens.claims());
+      // Only what the pad needs is kept: claims now come from any provider, unbounded.
+      const userinfo = {sub: identity.webid, webid: identity.webid, iss: claims.iss};
       // The gate for every provider, the default one included: the WebID's own profile must name
       // the issuer that signed (lib/issuer.js, door 1). Before anything is stored, and before the
       // roster's memberOf fetch could be steered by an unchecked WebID.
       try {
         await issuerLib.assertIssuerListed(userinfo.webid, claims.iss, guardedFetchFn);
       } catch (err) {
-        logger.warn(`Refused ${userinfo.webid} from ${claims.iss}: ${err.message}`);
+        logger.warn(`Refused ${q(userinfo.webid)} from ${q(claims.iss)}: ${q(err.message)}`);
         delete oidcSession.callbackChecks;
         return signInPage(res, 403, err instanceof SignInError ? err.message : 'The provider could not be checked.');
       }
@@ -299,7 +356,7 @@ exports.expressCreateServer = (hookName, {app}) => {
       // userinfo should not be stored in req.session until after all checks have passed. (Otherwise
       // it would be too easy to accidentally introduce a vulnerability.)
       oidcSession.userinfo = userinfo;
-      res.redirect(303, oidcSession.next || settings.base_url);
+      res.redirect(303, sameOrigin(oidcSession.next) ? oidcSession.next : settings.base_url);
       // Defer deletion of state until success so that the user can reload the page to retry after a
       // transient backchannel failure.
       delete oidcSession.callbackChecks;
@@ -320,13 +377,19 @@ exports.expressCreateServer = (hookName, {app}) => {
       // ?issuer= is what the person typed on the landing: a provider, a pod address or a WebID.
       // Without it, the default provider (and the behaviour before multi-issuer).
       let config;
+      if (req.query.issuer && resolving >= MAX_RESOLVING) {
+        return signInPage(res, 503, 'Too many sign-ins at once. Try again in a moment.');
+      }
       try {
+        resolving += req.query.issuer ? 1 : 0;
         config = req.query.issuer
           ? await issuerLib.resolveIssuer(String(req.query.issuer), {discover: configFor, fetchFn: guardedFetchFn})
           : await configFor(settings.issuer);
       } catch (err) {
-        logger.info(`Sign-in could not start (${String(req.query.issuer || 'default').slice(0, 200)}): ${err.message}`);
+        logger.info(`Sign-in could not start (${q(req.query.issuer || 'default')}): ${q(err.message)}`);
         return signInPage(res, 400, err instanceof SignInError ? err.message : 'No Solid provider answers at this address.');
+      } finally {
+        resolving -= req.query.issuer ? 1 : 0;
       }
       const code_verifier = oidc.randomPKCECodeVerifier(); // RFC7636
       const code_challenge = await oidc.calculatePKCECodeChallenge(code_verifier);
@@ -380,7 +443,7 @@ exports.authenticate = (hookName, {req, res, users}) => {
     return;
   }
   // Successfully authenticated.
-  logger.info('Successfully authenticated user with userinfo:', userinfo);
+  logger.info(`Successfully authenticated ${q(userinfo.webid)} (provider ${q(userinfo.iss)}).`);
   req.session.user = users[userinfo.webid];
   if (req.session.user == null) req.session.user = users[userinfo.webid] = {};
   for (const [propName, descriptor] of Object.entries(settings.user_properties)) {
@@ -436,7 +499,10 @@ exports.authnFailure = (hookName, {req, res}) => {
     return true;
   }
   if (req.session.ep_solid_oidc == null) req.session.ep_solid_oidc = {};
-  req.session.ep_solid_oidc.next = new URL(req.url.slice(1), settings.base_url).toString();
+  // Only a page of this pad: "//evil.example/" would otherwise resolve to another site (review
+  // 2026-12-06; the callback checks again before redirecting).
+  const next = new URL(req.url.slice(1), settings.base_url);
+  req.session.ep_solid_oidc.next = sameOrigin(next.toString()) ? next.toString() : settings.base_url;
   res.redirect(303, endpointUrl('login'));
   return true;
 };
@@ -450,6 +516,9 @@ exports.preAuthorize = (hookName, {req}) => {
 exports.exportedForTestingOnly = {
   identityFromClaims,
   setSettingsForTesting: (s) => { settings = s; },
+  // Replaces the network for requests to strangers' addresses (tests and the review's PoC).
+  setPublicFetchForTesting: (f) => { publicFetchForTesting = f; },
+  configFor: (u) => configFor(u),
   callbackUrlFromRequest,
   defaultSettings,
   loadCaBundle,
