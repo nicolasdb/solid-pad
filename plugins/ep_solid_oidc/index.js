@@ -254,11 +254,39 @@ const sameOrigin = (u) => {
 
 // A short page for a sign-in that cannot go on. Only our own message (never fetched content).
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-const signInPage = (res, status, message) => {
-  res.status(status).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign-in</title><body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
-<h1 style="font-size:1.3rem">Sign-in did not go through</h1><p>${esc(message)}</p>
-<p><a href="${esc(endpointUrl('login'))}">Sign in with the default provider</a></p></body>`);
+// Its way out is the landing, through sign-out: the session (and its cookie) made by /login is
+// dropped, so / shows the landing and its provider field again. It used to offer "Sign in with
+// the default provider", which, the provider remembering a WebID, signed the person straight back
+// in as the account they were trying to leave (2026-12-06).
+const PAGE_WORDS = {
+  fr: {title: 'La connexion n\'a pas abouti', back: 'Retour à l\'accueil'},
+  en: {title: 'Sign-in did not go through', back: 'Back to the start page'},
+  nl: {title: 'Aanmelden is niet gelukt', back: 'Terug naar de startpagina'},
+};
+const langOf = (req) => {
+  const header = req && req.headers && req.headers['accept-language'];
+  for (const part of String(header || '').split(',')) {
+    const tag = part.trim().slice(0, 2).toLowerCase();
+    if (PAGE_WORDS[tag]) return tag;
+  }
+  return 'fr';
+};
+const signInPage = (res, status, message, req) => {
+  const lang = langOf(req);
+  const w = PAGE_WORDS[lang];
+  res.status(status).type('html').send(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${w.title}</title><body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
+<h1 style="font-size:1.3rem">${w.title}</h1><p>${esc(message)}</p>
+<p><a href="${esc(endpointUrl('logout'))}">${w.back}</a></p></body></html>`);
+};
+
+// Back to the landing with nothing left of this attempt: the session and its cookie go.
+const backToLanding = (req, res, query = '') => {
+  const done = () => {
+    res.clearCookie(sessionCookie, {path: '/'});
+    res.redirect(303, `${settings.base_url}${query}`);
+  };
+  if (req.session && typeof req.session.destroy === 'function') req.session.destroy(done); else done();
 };
 
 exports.init_ep_solid_oidc = async (hookName, {logger: l}) => {
@@ -327,11 +355,27 @@ exports.expressCreateServer = (hookName, {app}) => {
         return next();
       }
       const oidcSession = req.session.ep_solid_oidc || {};
-      if (oidcSession.callbackChecks == null) throw new Error('missing authentication checks');
+      // The provider sent the person back with an error instead of a code. "access_denied" is
+      // Cancel on its consent page (someone who picked the wrong provider): back to the landing,
+      // not an error. Anything else: say so, with the way back. Used to be a bare 500 (2026-12-06).
+      const query = new URL(req.originalUrl || req.url, 'http://pad.invalid').searchParams;
+      if (query.has('error')) {
+        const error = query.get('error').slice(0, 80);
+        logger.info(`Sign-in ended at the provider: ${q(error)}`);
+        if (error === 'access_denied') return backToLanding(req, res);
+        delete oidcSession.callbackChecks;
+        return signInPage(res, 400, `The provider answered: ${error}.`, req);
+      }
+      // No sign-in under way in this session (a callback opened twice, the back button, a session
+      // that expired at the provider's page): start again from the landing rather than a 500.
+      if (oidcSession.callbackChecks == null) {
+        logger.info('Callback without a sign-in under way; back to the landing.');
+        return backToLanding(req, res);
+      }
       // The callback fetches from the chosen provider too (token, keys, profile): it shares the
       // limit on sign-ins being resolved, except at the default provider (review 2026-12-06).
       const counted = !!oidcSession.callbackChecks.issuer && oidcSession.callbackChecks.issuer !== defaultHref();
-      if (counted && resolving >= MAX_RESOLVING) return signInPage(res, 503, 'Too many sign-ins at once. Try again in a moment.');
+      if (counted && resolving >= MAX_RESOLVING) return signInPage(res, 503, 'Too many sign-ins at once. Try again in a moment.', req);
       if (counted) resolving += 1;
       try {
       // The provider is the one this session chose at /login, never one named by the callback's
@@ -352,16 +396,16 @@ exports.expressCreateServer = (hookName, {app}) => {
       // not check signatures by default, review 2026-12-06).
       const identity = identityFromClaims(tokens.claims());
       // Only what the pad needs is kept: claims now come from any provider, unbounded.
-      const userinfo = {sub: identity.webid, webid: identity.webid, iss: claims.iss};
+      const userinfo = {sub: identity.webid, webid: identity.webid, iss: claims.iss, name: null};
       // The gate for every provider, the default one included: the WebID's own profile must name
       // the issuer that signed (lib/issuer.js, door 1). Before anything is stored, and before the
       // roster's memberOf fetch could be steered by an unchecked WebID.
       try {
-        await issuerLib.assertIssuerListed(userinfo.webid, claims.iss, guardedFetchFn);
+        ({name: userinfo.name} = await issuerLib.assertIssuerListed(userinfo.webid, claims.iss, guardedFetchFn));
       } catch (err) {
         logger.warn(`Refused ${q(userinfo.webid)} from ${q(claims.iss)}: ${q(err.message)}`);
         delete oidcSession.callbackChecks;
-        return signInPage(res, 403, err instanceof SignInError ? err.message : 'The provider could not be checked.');
+        return signInPage(res, 403, err instanceof SignInError ? err.message : 'The provider could not be checked.', req);
       }
       // The user has successfully authenticated, but don't set req.session.user here -- do it in
       // the authenticate hook so that Etherpad can log the authentication success. However, DO "log
@@ -396,7 +440,7 @@ exports.expressCreateServer = (hookName, {app}) => {
       // Without it, the default provider (and the behaviour before multi-issuer).
       let config;
       if (req.query.issuer && resolving >= MAX_RESOLVING) {
-        return signInPage(res, 503, 'Too many sign-ins at once. Try again in a moment.');
+        return signInPage(res, 503, 'Too many sign-ins at once. Try again in a moment.', req);
       }
       try {
         resolving += req.query.issuer ? 1 : 0;
@@ -405,7 +449,7 @@ exports.expressCreateServer = (hookName, {app}) => {
           : await configFor(settings.issuer);
       } catch (err) {
         logger.info(`Sign-in could not start (${q(req.query.issuer || 'default')}): ${q(err.message)}`);
-        return signInPage(res, 400, err instanceof SignInError ? err.message : 'No Solid provider answers at this address.');
+        return signInPage(res, 400, err instanceof SignInError ? err.message : 'No Solid provider answers at this address.', req);
       } finally {
         resolving -= req.query.issuer ? 1 : 0;
       }
@@ -451,10 +495,9 @@ exports.expressCreateServer = (hookName, {app}) => {
     // Clear the cookie too: the gateway serves the landing at / only to a browser without it
     // (deploy/openfab/pad-openfab.caddy); with it left behind, / went back to Etherpad, which sent
     // the person straight to the default provider and, the choice being remembered there, back in.
-    req.session.destroy(() => {
-      res.clearCookie(sessionCookie, {path: '/'});
-      res.redirect(303, settings.base_url);
-    });
+    // ?switch=1 (the refusal page's "Changer de compte"): the landing then signs in with
+    // prompt=consent, so the provider asks which WebID instead of reusing the remembered one.
+    backToLanding(req, res, req.query && req.query.switch ? '?switch=1' : '');
   });
 };
 
@@ -570,3 +613,24 @@ exports.eejsBlock_indexWrapper = addAccount('div', 'home');
 const addStyles = (hookName, args) => { if (ready) args.content += account.ACCOUNT_CSS; };
 exports.eejsBlock_styles = addStyles;
 exports.eejsBlock_indexCustomStyles = addStyles;
+
+// Authorship follows the WebID, not the browser (2026-12-06). Etherpad's author ID comes from a
+// per-browser token unless a plugin names the key: with this, the same person is the same author
+// on every device and after clearing cookies (and Etherpad then lets a pad's creator delete it
+// without the deletion token, PadMessageHandler "durable identity").
+exports.getAuthorId = (hookName, context) => {
+  const username = context.user && context.user.username;
+  if (typeof username === 'string' && /^https?:\/\//.test(username)) context.dbKey = `webid:${username}`;
+};
+
+// And a name: the one the profile gives itself, else the short WebID, when the browser sends none
+// (a name the person typed in the user list wins, and stays theirs to change).
+exports.handleMessage = (hookName, {message, socket}) => {
+  if (!message || message.type !== 'CLIENT_READY') return undefined;
+  const req = socket && socket.client && socket.client.request;
+  const info = req && req.session && req.session.ep_solid_oidc && req.session.ep_solid_oidc.userinfo;
+  if (!info || typeof info.webid !== 'string') return undefined;
+  if (message.userInfo == null || typeof message.userInfo !== 'object') message.userInfo = {};
+  if (!message.userInfo.name) message.userInfo.name = info.name || account.shortWebId(info.webid);
+  return undefined;
+};

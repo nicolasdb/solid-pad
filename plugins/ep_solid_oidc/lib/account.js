@@ -32,7 +32,8 @@ const ACCOUNT_CSS = `<style>
 .solid-account-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .solid-account-id { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
 .solid-account-out { color: inherit; text-decoration: underline; }
-.solid-account--home { position: absolute; top: .75rem; right: 1rem; z-index: 1; }
+/* Home page: left of Etherpad's settings gear (top right), not on it (2026-12-06). */
+.solid-account--home { position: absolute; top: 1.6rem; right: 4.5rem; z-index: 1; }
 @media (max-width: 800px) { .solid-account-id { max-width: 8rem; } }
 </style>`;
 

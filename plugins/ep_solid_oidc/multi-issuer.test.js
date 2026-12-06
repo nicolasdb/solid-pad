@@ -46,7 +46,7 @@ const net = async (url, opts = {}) => {
 };
 
 const routes = {};
-const mkRes = () => ({redirected: null, statusCode: 200, body: '',
+const mkRes = () => ({redirected: null, statusCode: 200, body: '', cleared: null, clearCookie(n, o) { this.cleared = [n, o]; },
   status(s) { this.statusCode = s; return this; }, type() { return this; }, set() { return this; },
   send(b) { this.body = b; return this; }, redirect(s, u) { this.statusCode = s; this.redirected = u; }});
 const login = async (issuer, session = {}) => {
@@ -102,7 +102,7 @@ describe('multi-issuer sign-in against fake providers', () => {
     expect(token.aud).toBe('https://pad.example/ep_solid_oidc/client.jsonld');
     const {res} = await callback(session);
     expect(res.statusCode).toBe(303);
-    expect(session.ep_solid_oidc.userinfo).toEqual({sub: ALICE, webid: ALICE, iss: 'https://other.example/'});
+    expect(session.ep_solid_oidc.userinfo).toEqual({sub: ALICE, webid: ALICE, iss: 'https://other.example/', name: null});
     expect(tokenRequests.at(-1).body).not.toContain('s3cret');
   });
   it('passes prompt=consent (the refusal page\'s "switch account"), and nothing else', async () => {
@@ -153,6 +153,61 @@ describe('who is signed in, and sign-out', () => {
     await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout', session: {destroy: (cb) => cb()}}, res, () => {});
     expect(res.cleared).toEqual(['express_sid', {path: '/'}]);
     expect([res.statusCode, res.redirected]).toEqual([303, 'https://pad.example/']);
+  });
+});
+
+describe('ways back to the landing (2026-12-06)', () => {
+  const cb = async (url, session) => {
+    const res = mkRes();
+    let error = null;
+    await routes['/ep_solid_oidc/callback']({url, originalUrl: url, session}, res, (e) => { error = e; });
+    return {res, error};
+  };
+  const destroyable = (extra = {}) => ({...extra, destroy(fn) { this.destroyed = true; fn(); }});
+  it('Cancel at the provider (error=access_denied) goes back to the landing, not a 500', async () => {
+    const session = destroyable({ep_solid_oidc: {callbackChecks: {state: 's', issuer: 'https://other.example/'}}});
+    const {res, error} = await cb('/ep_solid_oidc/callback?error=access_denied&error_description=User%20cancelled', session);
+    expect(error).toBeNull();
+    expect([res.statusCode, res.redirected, res.cleared && res.cleared[0], session.destroyed]).toEqual([303, 'https://pad.example/', 'express_sid', true]);
+  });
+  it('another provider error is said, with the way back through sign-out', async () => {
+    const {res} = await cb('/ep_solid_oidc/callback?error=server_error', destroyable({ep_solid_oidc: {callbackChecks: {}}}));
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('server_error');
+    expect(res.body).toContain('https://pad.example/ep_solid_oidc/logout');
+  });
+  it('a callback with no sign-in under way goes back to the landing', async () => {
+    const {res, error} = await cb('/ep_solid_oidc/callback?code=x&state=y', destroyable());
+    expect(error).toBeNull();
+    expect([res.statusCode, res.redirected]).toEqual([303, 'https://pad.example/']);
+  });
+  it('sign-out with ?switch lands on /?switch=1 (the landing asks prompt=consent)', async () => {
+    const res = mkRes();
+    await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout?switch=1', query: {switch: '1'}, session: destroyable()}, res, () => {});
+    expect(res.redirected).toBe('https://pad.example/?switch=1');
+  });
+});
+
+describe('authorship follows the WebID', () => {
+  it('keys the author on the WebID, not the browser token', () => {
+    const context = {dbKey: 'token-abc', token: 'token-abc', user: {username: ALICE}};
+    plugin.getAuthorId('getAuthorId', context);
+    expect(context.dbKey).toBe(`webid:${ALICE}`);
+    const admin = {dbKey: 't', user: {username: 'admin'}};
+    plugin.getAuthorId('getAuthorId', admin);
+    expect(admin.dbKey).toBe('t');
+  });
+  it('names the author from the profile (else the short WebID) when the browser sends no name', () => {
+    const socket = (info) => ({client: {request: {session: {ep_solid_oidc: {userinfo: info}}}}});
+    const m1 = {type: 'CLIENT_READY', userInfo: {colorId: null, name: null}};
+    plugin.handleMessage('handleMessage', {message: m1, socket: socket({webid: ALICE, name: 'Alice'})});
+    expect(m1.userInfo.name).toBe('Alice');
+    const m2 = {type: 'CLIENT_READY'};
+    plugin.handleMessage('handleMessage', {message: m2, socket: socket({webid: ALICE, name: null})});
+    expect(m2.userInfo.name).toBe('alice.example');
+    const m3 = {type: 'CLIENT_READY', userInfo: {name: 'Typed by me'}};
+    plugin.handleMessage('handleMessage', {message: m3, socket: socket({webid: ALICE, name: 'Alice'})});
+    expect(m3.userInfo.name).toBe('Typed by me');
   });
 });
 

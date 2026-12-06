@@ -153,8 +153,25 @@ const parseOidcIssuers = (turtle, documentUrl, webId) => {
       .map((q) => q.object.value);
 };
 
-/** Read a WebID's profile and return the issuers it names. Throws SignInError when unreadable. */
-const readIssuers = async (webId, fetchFn) => {
+// The name a profile gives itself, for the pad's author name (2026-12-06: authorship followed the
+// browser, not the WebID, and showed no name). Self-declared, so only shown, never trusted: one
+// line, no control characters, at most 50 characters (Etherpad caps author names too).
+const NAME_PREDICATES = ['http://xmlns.com/foaf/0.1/name', 'http://www.w3.org/2006/vcard/ns#fn',
+  'https://schema.org/name', 'http://schema.org/name'];
+const parseName = (turtle, documentUrl, webId) => {
+  const quads = new Parser({baseIRI: documentUrl}).parse(turtle);
+  for (const p of NAME_PREDICATES) {
+    const q = quads.find((x) => x.subject.value === webId && x.predicate.value === p && x.object.termType === 'Literal');
+    if (q) {
+      const name = q.object.value.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+      if (name) return name;
+    }
+  }
+  return null;
+};
+
+/** Read a WebID's profile: the issuers it names, and its name. Throws SignInError when unreadable. */
+const readProfile = async (webId, fetchFn) => {
   const documentUrl = webId.split('#')[0];
   let res;
   try {
@@ -167,11 +184,12 @@ const readIssuers = async (webId, fetchFn) => {
   const text = await res.text();
   if (Buffer.byteLength(text) > MAX_PROFILE_BYTES) throw new SignInError('The profile of this WebID is too large.');
   try {
-    return parseOidcIssuers(text, documentUrl, webId);
+    return {issuers: parseOidcIssuers(text, documentUrl, webId), name: parseName(text, documentUrl, webId)};
   } catch (e) {
     throw new SignInError('The profile of this WebID is not readable Turtle.');
   }
 };
+const readIssuers = async (webId, fetchFn) => (await readProfile(webId, fetchFn)).issuers;
 
 /**
  * From what the person typed to a provider's configuration. discover(url) returns a
@@ -199,10 +217,11 @@ const resolveIssuer = async (input, {discover, fetchFn}) => {
 
 /** The gate (door 1 above): deny unless the WebID's own profile names the issuer that signed. */
 const assertIssuerListed = async (webId, issuer, fetchFn) => {
-  const issuers = await readIssuers(webId, fetchFn);
+  const {issuers, name} = await readProfile(webId, fetchFn);
   if (!issuers.some((i) => sameIssuer(i, issuer))) {
     throw new SignInError(`This WebID's profile does not name ${issuer} as its provider.`);
   }
+  return {name}; // the same read gives the author name
 };
 
 /** The pad's Client ID Document (Solid-OIDC §5): the pad is a public client, PKCE, no secret. */
@@ -220,6 +239,7 @@ const clientDocument = ({clientId, callbackUrl, baseUrl, name}) => ({
 });
 
 module.exports = {
+  parseName, readProfile,
   SignInError, normalizeInput, sameIssuer, isPrivateAddress, safeLookup, makeGuard, guardedFetch, readCapped,
   parseOidcIssuers, readIssuers, resolveIssuer, assertIssuerListed, clientDocument,
 };
