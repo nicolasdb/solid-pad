@@ -40,3 +40,71 @@ body { background-color: var(--surface); }
 input[type="text"], input[type="password"], input[type="email"], textarea, select {
   border-color: var(--border-control);
 }
+
+/*
+ * Fonts. The kit's families everywhere: colibris only sets --main-font-family on the pad, and
+ * the home page (Etherpad 3.x) sets no font at all, so the browser's default showed there.
+ */
+body { font-family: var(--font-body); }
+h1, h2, .mission-statement h2 { font-family: var(--font-display); }
+
+/*
+ * Motion. Colibris opens popups and dropdowns with a 0.3 s "scale(0.7) to 1" overshoot
+ * (static/css/pad/popup.css, form.css); Etherpad drops it only under prefers-reduced-motion.
+ * Collectives asked for menus that open at once (2026-12-06): same selectors, no transition.
+ */
+.popup,
+.popup:not(.popup-show):not(#users.chatAndUsers) {
+  transition: none;
+  transform: none;
+}
+.popup > .popup-content,
+.nice-select .list {
+  transition: none;
+  transform: none;
+}
+
+/* Corners of popups and dropdowns follow the skin (colibris: 5 to 6 px). */
+.popup-content, .nice-select, .nice-select .list {
+  border-radius: var(--radius-md);
+}
+
+/*
+ * The home page (Etherpad 3.x index.css): its own palette, a green-to-indigo gradient and
+ * Tailwind-like radii, none of them colibris variables. Mapped here onto the slots.
+ */
+.body { background: var(--surface); }
+body nav {
+  background: var(--surface-elevated);
+  border-bottom-color: var(--border);
+}
+.logo-box { background: var(--accent); }
+.logo-box svg { color: var(--accent-contrast); }
+#wrapper, .pad-datalist {
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+}
+.pad-datalist h2 { border-bottom-color: var(--border); }
+#label { color: var(--text-secondary); }
+#padname, #codeInput {
+  color: var(--text-primary);
+  background: var(--surface-elevated);
+  border-color: var(--border-control);
+  border-radius: var(--radius-sm);
+}
+#button, #button:hover {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-control);
+  border-radius: var(--radius-sm);
+}
+#button:hover { background: var(--surface-recessed); }
+#go2Name [type="submit"], #transferSessionButton {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+  border-radius: var(--radius-sm);
+}
+#go2Name [type="submit"]:hover { background-color: var(--accent); filter: brightness(0.9); }
+.recent-pad:hover a { color: var(--accent); }

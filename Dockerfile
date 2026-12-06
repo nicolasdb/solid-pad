@@ -16,6 +16,7 @@ WORKDIR /opt/etherpad-lite
 RUN pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_oidc \
  && pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_collective \
  && pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_snapshot \
+ && pnpm run plugins i ep_markdown@12.0.44 \
  && cp -r /opt/solid-pad/skin/solid-pad src/static/skins/solid-pad
 
 ENV NODE_ENV=production

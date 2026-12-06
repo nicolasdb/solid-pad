@@ -1,5 +1,7 @@
 'use strict';
-// Copied unchanged from Etherpad v3.3.22 skins/colibris/index.js: behaviour is stock, only the look differs.
+// Copied from Etherpad v3.3.22 skins/colibris/index.js: behaviour is stock, only the look differs.
+// One addition at the end (solid-pad): the header names the instance (settings.title, PAD_TITLE),
+// not "Etherpad". The template writes "Etherpad" in plain text; core is never patched.
 
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) {
@@ -146,3 +148,10 @@ window.customStart = () => {
     });
   }
 };
+
+// solid-pad: the home page header shows the instance's title (the <title> Etherpad renders from settings.title).
+// This script is the last thing in <body>, so the header is already parsed.
+{
+  const h1 = document.querySelector('nav h1');
+  if (h1 && document.title) h1.textContent = document.title;
+}
