@@ -19,6 +19,14 @@ describe('htmlToMarkdown (Etherpad getHTML shapes)', () => {
   it('keeps underlined text as plain text and ends with one newline', () => {
     expect(htmlToMarkdown('<u>under</u>')).toBe('under\n');
   });
+  it('one <br> is a hard line break, two are a paragraph (pad.openfab.be, 2026-12-06)', () => {
+    // Before: the trailing-space cleanup removed the hard breaks, and these lines rendered as
+    // one run-on paragraph in the backoffice preview.
+    expect(htmlToMarkdown('<strong>User</strong><br>maker<br><strong>Password</strong><br>x<br>'))
+        .toBe('**User**  \nmaker  \n**Password**  \nx\n');
+    expect(htmlToMarkdown('a<br><br>b')).toBe('a\n\nb\n');
+    expect(htmlToMarkdown('a<br><br><br><br>b')).toBe('a\n\nb\n');
+  });
   it('does not pass HTML through', () => {
     expect(htmlToMarkdown('<script>alert(1)</script>text')).not.toMatch(/<script>/);
   });
