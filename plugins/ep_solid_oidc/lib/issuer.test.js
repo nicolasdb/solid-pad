@@ -95,9 +95,25 @@ describe('parseOidcIssuers', () => {
 
 const fetchReturning = (body, status = 200) => vi.fn(async () => new Response(body, {status}));
 
+describe('parseName: the author name a profile gives itself', () => {
+  it('reads foaf:name, else vcard:fn, for the WebID only, as one short line', () => {
+    const ttl = (s) => `@prefix foaf: <http://xmlns.com/foaf/0.1/>. @prefix vcard: <http://www.w3.org/2006/vcard/ns#>. ${s}`;
+    expect(t.parseName(ttl('<#me> foaf:name "Nicolas De Barquin".'), DOC, ME)).toBe('Nicolas De Barquin');
+    expect(t.parseName(ttl('<#me> vcard:fn "Alice".'), DOC, ME)).toBe('Alice');
+    expect(t.parseName(ttl('<#other> foaf:name "Mallory".'), DOC, ME)).toBeNull();
+    expect(t.parseName(ttl('<#me> foaf:name "  A\\nB\\t C  ".'), DOC, ME)).toBe('A B C');
+    expect(t.parseName(ttl(`<#me> foaf:name "${'x'.repeat(80)}".`), DOC, ME)).toHaveLength(50);
+  });
+  it('assertIssuerListed returns it from the same read', async () => {
+    const f = fetchReturning(`${profile(['https://a.example/'])} <#me> <http://xmlns.com/foaf/0.1/name> "Alice".`);
+    await expect(t.assertIssuerListed(ME, 'https://a.example/', f)).resolves.toEqual({name: 'Alice'});
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('assertIssuerListed: a provider may only vouch for WebIDs that name it', () => {
   it('accepts the issuer the profile names, trailing slash or not', async () => {
-    await expect(t.assertIssuerListed(ME, 'https://a.example', fetchReturning(profile(['https://a.example/'])))).resolves.toBeUndefined();
+    await expect(t.assertIssuerListed(ME, 'https://a.example', fetchReturning(profile(['https://a.example/'])))).resolves.toEqual({name: null});
   });
   it('denies an issuer the profile does not name (a provider minting a member\'s WebID)', async () => {
     await expect(t.assertIssuerListed(ME, 'https://evil.example/', fetchReturning(profile(['https://a.example/'])))).rejects.toThrow(t.SignInError);

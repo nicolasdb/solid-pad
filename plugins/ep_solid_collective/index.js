@@ -67,13 +67,11 @@ exports.authzFailure = async (hookName, {req, res}) => {
   // Let in between the two checks (the roster just changed): go round again.
   if (why.status === 'member') { res.redirect(303, req.originalUrl || req.url || '/'); return [true]; }
   const base = baseUrl || 'http://localhost/';
-  const oidcSession = req.session.ep_solid_oidc || {};
+  const switchUrl = new URL('ep_solid_oidc/logout?switch=1', base.endsWith('/') ? base : `${base}/`);
   res.status(403).set('Cache-Control', 'no-store').type('html').send(refusalPage({
     webId, status: why.status, name: why.name,
-    issuer: oidcSession.userinfo && oidcSession.userinfo.iss,
     lang: pickLang(req.headers && req.headers['accept-language']),
-    loginUrl: new URL('ep_solid_oidc/login', base.endsWith('/') ? base : `${base}/`).pathname,
-    logoutUrl: new URL('ep_solid_oidc/logout', base.endsWith('/') ? base : `${base}/`).pathname,
+    switchUrl: `${switchUrl.pathname}${switchUrl.search}`,
   }));
   return [true];
 };

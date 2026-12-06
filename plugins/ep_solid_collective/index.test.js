@@ -49,7 +49,7 @@ describe('authzFailure: a refused, signed-in person sees who and why (not a bare
     expect(r.statusCode).toBe(403);
     expect(r.body).toContain('https://org.example/card#me');
     expect(r.body).toContain('OpenFab');
-    expect(r.body).toContain('value="https://pod.example/"');
+    expect(r.body).toContain('href="/ep_solid_oidc/logout?switch=1"');
   });
   it('says the roster is unreadable when there is no roster at all', async () => {
     hooks._setRoster(null);

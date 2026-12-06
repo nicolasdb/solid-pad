@@ -12,7 +12,9 @@
         "eejsBlock_editbarMenuRight": "",
         "eejsBlock_indexWrapper": "",
         "eejsBlock_styles": "",
-        "eejsBlock_indexCustomStyles": ""
+        "eejsBlock_indexCustomStyles": "",
+        "getAuthorId": "",
+        "handleMessage": ""
       }
     }
   ]

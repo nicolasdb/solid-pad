@@ -61,3 +61,11 @@ Run log: _(date, version, who, what failed)_
 2. Same on the home page (`/` with a session), top right.
 3. "Se déconnecter": you land on the landing (not Etherpad, not the provider). Signing in again goes through the provider field.
 
+## 2i. Ways back, and authorship (2026-12-06)
+
+1. Landing, a provider, then **Cancel** on its consent page: back on the landing (was a bare "Internal Server Error").
+2. Refused WebID: "Changer de compte" lands on the landing; signing in there asks the provider which WebID (consent page even if "stay signed in" was ticked).
+3. A typo in the provider (`pod.nicolasdb.be`): the error page's link goes back to the landing (it used to sign you in at the default provider, as the refused account again).
+4. Write in a pad from two browsers (or after clearing cookies): one author, named from your profile (`foaf:name`), or the short WebID.
+5. Home page: the WebID and "Sign out" sit left of Etherpad's settings gear, not on it.
+
