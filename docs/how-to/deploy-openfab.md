@@ -91,10 +91,11 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-06. **First real sign-in via pod.syntonie.be refused**: the person had picked the organisation's WebID (`id.syntonie.be/profile/card#me`) at the provider, which remembered it ("Let this app stay signed in", ticked by default), so every retry came back to Etherpad's bare "Forbidden". **PR 14**: a refusal page (WebID, reason, "Changer de compte" with `prompt=consent`). Deployed `sha-decea44…`.
 - 2026-12-06. **Landing** (nicolasdb/solid-ui `examples/openfab-pad`, skin `kit`, built with `scripts/build.mjs`, stylesheet links made absolute under `/_landing/`): copied to `/srv/www/pad.openfab.be/_landing/`, gateway `sites/pad.caddy` replaced (old one kept as `/srv/gateway/pad.caddy.bak-2026-12-06`), validated on a copy with the running image, then `caddy reload`. `/` without the `express_sid` cookie serves the landing; with it, Etherpad as before. Checked: landing 200, its CSS and fonts 200, `/api` 404, `/p/…` to sign-in, the other sites on the gateway unchanged.
   To update it: rebuild in solid-ui, replace `/srv/www/pad.openfab.be/_landing/` (no reload needed).
+- 2026-12-06 16:20. **Temporary state ended:** `OIDC_ISSUER` back to `https://pod.syntonie.be/` with its registered client; the `pod.nicolasdb.eu` lines kept as `#NICOLASDB` (backup `.env.bak-2026-12-06-nicolasdb-issuer`). Members on `pod.nicolasdb.eu` sign in through the landing's provider field (Client ID Document).
 
 ## Open points
 
-- **Who am I, and sign out, inside the pad.** Nothing in Etherpad shows which WebID is signed in, and there is no sign-out button (only `/ep_solid_oidc/logout` by hand). Sign-out also leaves the `express_sid` cookie, so `/` goes to Etherpad (and its default provider) rather than the landing: clear the cookie on logout. Nice to have (Nicolas, 2026-12-06).
+- ~~**Who am I, and sign out, inside the pad.**~~ The WebID and "Se déconnecter" in the toolbar and on the home page; sign-out clears the cookie (PR "account chip").
 - **A stale session cookie skips the landing**: someone whose pad session expired but whose cookie remains is sent to the default provider's sign-in, not to the landing's provider field.
 
 

@@ -8,7 +8,11 @@
         "expressCreateServer": "",
         "init_ep_solid_oidc": "",
         "loadSettings": "",
-        "preAuthorize": ""
+        "preAuthorize": "",
+        "eejsBlock_editbarMenuRight": "",
+        "eejsBlock_indexWrapper": "",
+        "eejsBlock_styles": "",
+        "eejsBlock_indexCustomStyles": ""
       }
     }
   ]
