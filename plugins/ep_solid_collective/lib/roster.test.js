@@ -74,4 +74,26 @@ describe('roster handshake', () => {
     expect(await r.isMember(ALICE)).toBe(false);
     expect(logger.warn).toHaveBeenCalled();
   });
+
+});
+
+describe('roster.explain: why someone is out, for the refusal page', () => {
+  const BOB = 'https://b.example/p#me';
+  const profiles = {
+    'https://a.example/p': '<#me> <http://www.w3.org/ns/org#memberOf> <https://pod.example/coll/config.ttl#x> .',
+    'https://b.example/p': '<#me> <http://xmlns.com/foaf/0.1/name> "Bob" .',
+  };
+  const profileFetch = async (url) => (profiles[url] ? new Response(profiles[url]) : new Response('?', {status: 404}));
+  it('tells member, not listed and listed-without-handshake apart, with the collective\'s name', async () => {
+    const {r} = make(rosterTtl(ALICE, BOB), {profileFetch});
+    expect(await r.explain(ALICE)).toEqual({status: 'member', name: 'X'});
+    expect(await r.explain(BOB)).toEqual({status: 'no-handshake', name: 'X'});
+    expect(await r.explain('https://m.example/p#me')).toEqual({status: 'not-listed', name: 'X'});
+    expect(await r.explain(undefined)).toEqual({status: 'not-listed'});
+  });
+  it('says unknown, not "not listed", when the roster cannot be read', async () => {
+    const {r, state} = make(rosterTtl(ALICE));
+    state.down = true;
+    expect(await r.explain(ALICE)).toEqual({status: 'unknown'});
+  });
 });

@@ -418,6 +418,9 @@ exports.expressCreateServer = (hookName, {app}) => {
         state,
         code_challenge,
         code_challenge_method: 'S256',
+        // The refusal page's "switch account" asks the provider to show its WebID choice again:
+        // CSS remembers the last choice ("Let this app stay signed in") and would reuse it.
+        ...(['consent', 'login'].includes(req.query.prompt) ? {prompt: req.query.prompt} : {}),
       });
       res.redirect(303, url.toString());
     } catch (err) {

@@ -21,7 +21,7 @@ const {resolveCollective, parseRoster, parseMemberOf} = require('./collective');
 
 const createRoster = ({fetch, profileFetch, configUrl, collectiveIri, ttlMs = 60_000, staleMs = 600_000,
   now = Date.now, logger = console}) => {
-  let good = null; // {members: Set, group: string, at: number}
+  let good = null; // {members: Set, group: string, name: string, at: number}
   const handshakes = new Map(); // webId -> {ok: boolean, at: number}
   let inflight = null;
 
@@ -35,7 +35,7 @@ const createRoster = ({fetch, profileFetch, configUrl, collectiveIri, ttlMs = 60
     // The description is read every refresh, not once: its roster address may move.
     const config = await resolveCollective(read, configUrl, collectiveIri);
     const members = new Set(parseRoster(await read(config.roster), config.roster, config.group));
-    good = {members, group: config.group, at: now()};
+    good = {members, group: config.group, name: config.name, at: now()};
     return good;
   };
 
@@ -79,6 +79,21 @@ const createRoster = ({fetch, profileFetch, configUrl, collectiveIri, ttlMs = 60
       const members = await current();
       if (members == null || !members.has(webId)) return false;
       return profileFetch ? handshake(webId) : true;
+    },
+    /**
+     * Why a WebID is in or out, for the refusal page (the first sign-in at OpenFab, 2026-12-06,
+     * ended on Etherpad's bare "Forbidden" with the organisation's WebID, and no way to tell why).
+     * Same checks and caches as isMember. status: 'member' | 'not-listed' | 'no-handshake'
+     * (listed, but the profile does not say org:memberOf, or cannot be read) | 'unknown' (roster unreadable).
+     */
+    explain: async (webId) => {
+      if (typeof webId !== 'string' || !webId) return {status: 'not-listed'};
+      const members = await current();
+      if (members == null) return {status: 'unknown'};
+      const name = good.name;
+      if (!members.has(webId)) return {status: 'not-listed', name};
+      if (profileFetch && !(await handshake(webId))) return {status: 'no-handshake', name};
+      return {status: 'member', name};
     },
   };
 };

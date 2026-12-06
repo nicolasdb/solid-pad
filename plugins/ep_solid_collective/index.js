@@ -10,9 +10,11 @@
  */
 const {createRoster} = require('./lib/roster');
 const {createAgent} = require('./lib/agent');
+const {refusalPage, pickLang} = require('./lib/refusal');
 
 let roster = null;
 let logger = console;
+let baseUrl = null; // the pad's public URL, for the sign-in links on the refusal page
 
 const configure = (s) => {
   if (!s || !s.config_url || !s.agent) {
@@ -35,7 +37,10 @@ const configure = (s) => {
   });
 };
 
-exports.loadSettings = async (hookName, {settings}) => { configure(settings.ep_solid_collective); };
+exports.loadSettings = async (hookName, {settings}) => {
+  baseUrl = (settings.ep_solid_oidc && settings.ep_solid_oidc.base_url) || null;
+  configure(settings.ep_solid_collective);
+};
 
 /** For tests: install a roster directly. */
 exports._setRoster = (r) => { roster = r; };
@@ -49,6 +54,27 @@ exports.authorize = async (hookName, {req}) => {
     logger.info(`ep_solid_collective: refused ${webId || '(nobody)'} on ${req.path}`);
     return [false];
   }
+  return [true];
+};
+
+// A signed-in person the gate refused: say who and why, and how to sign in as someone else
+// (lib/refusal.js). Without this Etherpad answers a bare "Forbidden". Not signed in is
+// authnFailure's job (ep_solid_oidc), and /admin keeps Etherpad's own answer.
+exports.authzFailure = async (hookName, {req, res}) => {
+  const webId = webIdOf(req.session);
+  if (!webId || !req.path || req.path.startsWith('/admin')) return undefined;
+  const why = roster ? await roster.explain(webId) : {status: 'unknown'};
+  // Let in between the two checks (the roster just changed): go round again.
+  if (why.status === 'member') { res.redirect(303, req.originalUrl || req.url || '/'); return [true]; }
+  const base = baseUrl || 'http://localhost/';
+  const oidcSession = req.session.ep_solid_oidc || {};
+  res.status(403).set('Cache-Control', 'no-store').type('html').send(refusalPage({
+    webId, status: why.status, name: why.name,
+    issuer: oidcSession.userinfo && oidcSession.userinfo.iss,
+    lang: pickLang(req.headers && req.headers['accept-language']),
+    loginUrl: new URL('ep_solid_oidc/login', base.endsWith('/') ? base : `${base}/`).pathname,
+    logoutUrl: new URL('ep_solid_oidc/logout', base.endsWith('/') ? base : `${base}/`).pathname,
+  }));
   return [true];
 };
 
