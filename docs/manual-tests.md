@@ -9,6 +9,17 @@ What `npm test`, `npm run test:pods` and `scripts/smoke.sh` do **not** cover: a 
 3. Sign in as someone with an account at the provider who is **not** on the roster: "Forbidden", no editor.
 4. Sign out of the pad, then use "Back": no pad content shows.
 
+## Sign-in at other providers (multi-issuer)
+
+Run with `<pad>/ep_solid_oidc/login?issuer=<what a person types>` (the landing's form sends exactly that).
+
+2a. `<pad>/ep_solid_oidc/client.jsonld` answers JSON with `client_id` equal to its own URL.
+2b. A roster member whose WebID is at another provider (pod.nicolasdb.eu, pod.mapsofmaking.org) types that provider's address (with and without `https://`, and the pod's address with a path): they reach that provider's consent page, which names the pad, and land on the pad.
+2c. The same member types their WebID (with `#me`): same result.
+2d. `?issuer=localhost`, `?issuer=10.0.0.1`, `?issuer=pad-openfab:9001`: a "did not go through" page, no request leaves (the pad's log says why).
+2e. `?issuer=nothing.example.org`: "No Solid provider answers".
+2f. A WebID whose profile does not name the provider it signed in at (an account at a provider you run, with `webid` set to a member's): refused with "does not name … as its provider".
+
 ## Editing and snapshots
 
 5. Two members edit the same pad: each sees the other's text and cursor colour.

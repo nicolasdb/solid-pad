@@ -4,6 +4,8 @@ const Ajv = require('ajv/dist/jtd');
 const fs = require('fs');
 const undici = require('undici');
 const {URL} = require('url');
+const issuerLib = require('./lib/issuer');
+const {SignInError} = issuerLib;
 
 let logger = {};
 for (const level of ['debug', 'info', 'warn', 'error']) {
@@ -15,7 +17,13 @@ const defaultSettings = {
   user_properties: {},
 };
 let settings;
-let oidcConfig = null;
+// Ready once settings are valid. Provider configurations are discovered per issuer, on first use,
+// and cached (bounded: an unauthenticated endpoint must not grow memory without limit).
+let ready = false;
+const configs = new Map(); // issuer -> {config, at}
+const CONFIG_TTL_MS = 60 * 60 * 1000;
+const MAX_CONFIGS = 50;
+let guardedFetchFn = null;
 // openid-client@6 is ESM-only, so it must be loaded with a dynamic import from
 // this CommonJS module. The reference is cached after the first call.
 let oidc = null;
@@ -27,10 +35,16 @@ const loadOidc = async () => {
 const validSettings = new Ajv().compile({
   properties: {
     base_url: {type: 'string'},
-    client_id: {type: 'string'},
-    client_secret: {type: 'string'},
+    // The default provider: used when the sign-in names none (and trusted by the fetch guard).
+    issuer: {type: 'string'},
   },
   optionalProperties: {
+    // A client registered at the default provider (the one-issuer setup before 2026-12-06).
+    // Optional: without it the pad identifies itself everywhere with its Client ID Document.
+    client_id: {type: 'string'},
+    client_secret: {type: 'string'},
+    // The name providers show on their consent page (the Client ID Document's client_name).
+    client_name: {type: 'string'},
     // Path to a PEM-encoded certificate authority bundle (or the PEM
     // content itself, recognised by a leading `-----BEGIN`). Used to verify
     // TLS connections to identity providers that present a certificate
@@ -39,8 +53,6 @@ const validSettings = new Ajv().compile({
     // settings.json-driven deployments where touching the Node startup
     // command isn't an option.
     ca: {type: 'string'},
-    issuer: {type: 'string'},
-    issuer_metadata: {},
     prohibited_usernames: {elements: {type: 'string'}},
     scope: {elements: {type: 'string'}},
     token_endpoint_auth_method: {enum: ['client_secret_basic', 'client_secret_post']},
@@ -148,87 +160,55 @@ const clientAuthFor = (method, secret) => {
   }
 };
 
-const fetchServerMetadata = async (issuerUrl, clientId, customFetch) => {
-  const url = new URL(issuerUrl);
-  // https://openid.net/specs/openid-connect-discovery-1_0.html#IssuerDiscovery says that the URI
-  // must not have query or fragment components.
-  if (url.search) {
-    throw new Error(`Unexpected query in issuer URL (${url}): ${url.search}`);
+const clientIdUrl = () => endpointUrl('client.jsonld');
+
+// Which client the pad is at a given provider. The default provider keeps the registered client
+// if the instance has one (OIDC_CLIENT_ID/SECRET); everywhere else the pad is a public client
+// named by its Client ID Document, with PKCE and no secret (Solid-OIDC §5). All three providers
+// we run advertise token_endpoint_auth_methods_supported "none" (checked 2026-12-06).
+const clientFor = (serverMetadata) => {
+  if (settings.client_id && settings.client_secret &&
+      issuerLib.sameIssuer(serverMetadata.issuer, settings.issuer)) {
+    const method = pickAuthMethod(serverMetadata.token_endpoint_auth_methods_supported,
+        settings.token_endpoint_auth_method);
+    return {clientId: settings.client_id, clientAuth: clientAuthFor(method, settings.client_secret), method};
   }
-  if (url.hash) {
-    throw new Error(`Unexpected fragment in issuer URL (${url}): ${url.hash}`);
-  }
-  // openid-client@6 rejects http:// issuers by default; opt back in for
-  // localhost / private-network providers (matches v5 behaviour).
-  const options = {};
-  if (url.protocol === 'http:') options.execute = [oidc.allowInsecureRequests];
-  // `customFetch` must be set on the options bag (not on `execute`) so that
-  // discovery's OWN HTTPS request to /.well-known/openid-configuration uses
-  // it. `execute` callbacks only run AFTER discovery finishes.
-  if (customFetch != null) options[oidc.customFetch] = customFetch;
-  try {
-    // Discovery fetches the .well-known/openid-configuration document. The
-    // clientAuthentication argument is irrelevant for that HTTP request — it
-    // only matters when the Configuration is later used to exchange a code
-    // for a token — so we can pass `undefined` here and bind the real method
-    // below once we know what the IdP supports.
-    const tempConfig = await oidc.discovery(
-        url, clientId, undefined, undefined,
-        Object.keys(options).length || Object.getOwnPropertySymbols(options).length
-          ? options : undefined);
-    return tempConfig.serverMetadata();
-  } catch (err) {
-    // The URL used to get the issuer metadata doesn't exactly follow RFC 8615; see:
-    // https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig
-    const discoveryUrl = new URL(url);
-    if (!discoveryUrl.pathname.includes('/.well-known/')) {
-      discoveryUrl.pathname =
-          `${discoveryUrl.pathname.replace(/\/$/, '')}/.well-known/openid-configuration`;
-    }
-    logger.error(
-        'Failed to discover issuer metadata via OpenID Connect Discovery ' +
-        '(https://openid.net/specs/openid-connect-discovery-1_0.html). ' +
-        `Does your issuer support Discovery? (hint: ${discoveryUrl})`);
-    throw err;
-  }
+  // eslint-disable-next-line new-cap
+  return {clientId: clientIdUrl(), clientAuth: oidc.None(), method: 'none (Client ID Document)'};
 };
 
-const buildConfig = async (settings) => {
-  // If the operator gave us a custom CA bundle, build a fetch that trusts
-  // it; otherwise leave the default fetch in place. We deliberately build
-  // the customFetch BEFORE discovery so the discovery HTTP call itself
-  // uses the trusted CA — the configured IdP is typically the same host
-  // that serves the well-known document.
-  const caBundle = loadCaBundle(settings.ca);
-  const customFetch = caBundle ? buildCustomFetch(caBundle) : null;
-
-  // Resolve the server metadata (either via discovery or from the inline
-  // `issuer_metadata` blob) BEFORE choosing an auth method, so we can pick
-  // one the IdP actually advertises.
-  let serverMetadata;
-  let phaseLog;
-  if (settings.issuer) {
-    serverMetadata =
-        await fetchServerMetadata(settings.issuer, settings.client_id, customFetch);
-    phaseLog = 'OpenID Connect Discovery complete.';
-  } else {
-    serverMetadata = settings.issuer_metadata;
-    phaseLog = 'Configured from issuer_metadata.';
-  }
-  const method = pickAuthMethod(
-      serverMetadata && serverMetadata.token_endpoint_auth_methods_supported,
-      settings.token_endpoint_auth_method);
-  const clientAuth = clientAuthFor(method, settings.client_secret);
-  const config = new oidc.Configuration(
-      serverMetadata, settings.client_id, undefined, clientAuth);
-  if (isHttp(serverMetadata && serverMetadata.issuer)) {
-    oidc.allowInsecureRequests(config);
-  }
-  if (customFetch != null) config[oidc.customFetch] = customFetch;
-  const source = settings.token_endpoint_auth_method ? 'configured' : 'auto-picked';
-  const caNote = caBundle ? ' with custom CA bundle.' : '.';
-  logger.info(`${phaseLog} Token endpoint auth method: ${method} (${source})${caNote}`);
+// Discovery for one issuer, through the guarded fetch: discovery itself, and later the token
+// endpoint the provider names, are requests to addresses a stranger chose.
+const configFor = async (issuerUrl) => {
+  const url = new URL(issuerUrl);
+  if (url.search || url.hash) throw new SignInError('A provider address has no query or fragment.');
+  const key = url.href;
+  const hit = configs.get(key);
+  if (hit && Date.now() - hit.at < CONFIG_TTL_MS) return hit.config;
+  const options = {[oidc.customFetch]: guardedFetchFn};
+  // openid-client@6 rejects http:// issuers; the guard only lets http through for the
+  // operator's default issuer (localhost in the smoke run).
+  if (url.protocol === 'http:') options.execute = [oidc.allowInsecureRequests];
+  const probe = await oidc.discovery(url, 'probe', undefined, undefined, options);
+  const serverMetadata = probe.serverMetadata();
+  const {clientId, clientAuth, method} = clientFor(serverMetadata);
+  const config = new oidc.Configuration(serverMetadata, clientId, undefined, clientAuth);
+  config[oidc.customFetch] = guardedFetchFn;
+  if (isHttp(serverMetadata.issuer)) oidc.allowInsecureRequests(config);
+  if (configs.size >= MAX_CONFIGS) configs.delete(configs.keys().next().value);
+  configs.set(key, {config, at: Date.now()});
+  if (!issuerLib.sameIssuer(serverMetadata.issuer, key)) configs.set(serverMetadata.issuer, {config, at: Date.now()});
+  logger.info(`Provider ${serverMetadata.issuer}: client ${clientId}, token endpoint auth ${method}.`);
   return config;
+};
+
+// A short page for a sign-in that cannot go on. Only our own message (never fetched content).
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+const signInPage = (res, status, message) => {
+  res.status(status).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in</title><body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5">
+<h1 style="font-size:1.3rem">Sign-in did not go through</h1><p>${esc(message)}</p>
+<p><a href="${esc(endpointUrl('login'))}">Sign in with the default provider</a></p></body>`);
 };
 
 exports.init_ep_solid_oidc = async (hookName, {logger: l}) => {
@@ -237,15 +217,12 @@ exports.init_ep_solid_oidc = async (hookName, {logger: l}) => {
 };
 
 exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}}}) => {
-  oidcConfig = null;
+  ready = false;
+  configs.clear();
   settings = null;
   await loadOidc();
   if (!validSettings(s)) {
     logger.error('Invalid settings. Detailed validation errors:', validSettings.errors);
-    return;
-  }
-  if ((s.issuer == null) === (s.issuer_metadata == null)) {
-    logger.error('Either ep_solid_oidc.issuer or .issuer_metadata must be set (but not both)');
     return;
   }
   if ('username' in (s.user_properties || {})) {
@@ -264,7 +241,15 @@ exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}}}) => 
   // Make sure base_url ends with '/' so that relative URLs are appended:
   if (!settings.base_url.endsWith('/')) settings.base_url += '/';
   logger.debug('Settings:', {...settings, client_secret: '********'});
-  oidcConfig = await buildConfig(settings);
+  const caBundle = loadCaBundle(settings.ca);
+  const baseFetch = caBundle ? buildCustomFetch(caBundle) : fetch;
+  guardedFetchFn = issuerLib.guardedFetch({
+    guard: issuerLib.makeGuard({trustedOrigins: [new URL(settings.issuer).origin]}),
+    baseFetch,
+  });
+  ready = true;
+  // Warm the default provider; a failure here is retried at the first sign-in.
+  try { await configFor(settings.issuer); } catch (err) { logger.warn(`Default provider not reachable yet: ${err.message}`); }
 };
 
 exports.expressCreateServer = (hookName, {app}) => {
@@ -274,13 +259,17 @@ exports.expressCreateServer = (hookName, {app}) => {
     // otherwise the user could be caught in an infinite redirect loop.
     try {
       logger.debug(`Processing ${req.url}`);
-      if (oidcConfig == null) {
+      if (!ready) {
         logger.warn('Not configured; ignoring request.');
         return next();
       }
       const oidcSession = req.session.ep_solid_oidc || {};
       if (oidcSession.callbackChecks == null) throw new Error('missing authentication checks');
-      const tokens = await oidc.authorizationCodeGrant(oidcConfig, callbackUrlFromRequest(req), {
+      // The provider is the one this session chose at /login, never one named by the callback's
+      // query: openid-client then checks the response's `iss` (RFC 9207) against it, which is
+      // what stops a mix-up between providers.
+      const config = await configFor(oidcSession.callbackChecks.issuer || settings.issuer);
+      const tokens = await oidc.authorizationCodeGrant(config, callbackUrlFromRequest(req), {
         expectedNonce: oidcSession.callbackChecks.nonce,
         expectedState: oidcSession.callbackChecks.state,
         pkceCodeVerifier: oidcSession.callbackChecks.code_verifier,
@@ -292,6 +281,16 @@ exports.expressCreateServer = (hookName, {app}) => {
       // openid-client throws on the missing metadata. The id_token's signature, issuer, audience,
       // nonce and expiry were all checked by authorizationCodeGrant above.
       const userinfo = identityFromClaims(tokens.claims());
+      // The gate for every provider, the default one included: the WebID's own profile must name
+      // the issuer that signed (lib/issuer.js, door 1). Before anything is stored, and before the
+      // roster's memberOf fetch could be steered by an unchecked WebID.
+      try {
+        await issuerLib.assertIssuerListed(userinfo.webid, claims.iss, guardedFetchFn);
+      } catch (err) {
+        logger.warn(`Refused ${userinfo.webid} from ${claims.iss}: ${err.message}`);
+        delete oidcSession.callbackChecks;
+        return signInPage(res, 403, err instanceof SignInError ? err.message : 'The provider could not be checked.');
+      }
       // The user has successfully authenticated, but don't set req.session.user here -- do it in
       // the authenticate hook so that Etherpad can log the authentication success. However, DO "log
       // out" the previous user to force the authenticate hook to run in case the user was already
@@ -312,18 +311,29 @@ exports.expressCreateServer = (hookName, {app}) => {
   app.get(ep('login'), async (req, res, next) => {
     try {
       logger.debug(`Processing ${req.url}`);
-      if (oidcConfig == null) {
+      if (!ready) {
         logger.warn('Not configured; ignoring request.');
         return next();
       }
       if (req.session.ep_solid_oidc == null) req.session.ep_solid_oidc = {};
       const oidcSession = req.session.ep_solid_oidc;
+      // ?issuer= is what the person typed on the landing: a provider, a pod address or a WebID.
+      // Without it, the default provider (and the behaviour before multi-issuer).
+      let config;
+      try {
+        config = req.query.issuer
+          ? await issuerLib.resolveIssuer(String(req.query.issuer), {discover: configFor, fetchFn: guardedFetchFn})
+          : await configFor(settings.issuer);
+      } catch (err) {
+        logger.info(`Sign-in could not start (${String(req.query.issuer || 'default').slice(0, 200)}): ${err.message}`);
+        return signInPage(res, 400, err instanceof SignInError ? err.message : 'No Solid provider answers at this address.');
+      }
       const code_verifier = oidc.randomPKCECodeVerifier(); // RFC7636
       const code_challenge = await oidc.calculatePKCECodeChallenge(code_verifier);
       const nonce = oidc.randomNonce();
       const state = oidc.randomState();
-      oidcSession.callbackChecks = {nonce, state, code_verifier};
-      const url = oidc.buildAuthorizationUrl(oidcConfig, {
+      oidcSession.callbackChecks = {nonce, state, code_verifier, issuer: config.serverMetadata().issuer};
+      const url = oidc.buildAuthorizationUrl(config, {
         redirect_uri: endpointUrl('callback'),
         scope: settings.scope.join(' '),
         nonce,
@@ -336,9 +346,21 @@ exports.expressCreateServer = (hookName, {app}) => {
       return next(err);
     }
   });
+  // The Client ID Document: providers fetch it to learn who the pad is (name, callback). Public by
+  // design; preAuthorize lets everything under /ep_solid_oidc/ through.
+  app.get(ep('client.jsonld'), (req, res, next) => {
+    if (!ready) return next();
+    res.type('application/ld+json').set('Cache-Control', 'public, max-age=300').send(JSON.stringify(
+        issuerLib.clientDocument({
+          clientId: clientIdUrl(),
+          callbackUrl: endpointUrl('callback'),
+          baseUrl: settings.base_url,
+          name: settings.client_name || 'Pad',
+        }), null, 2));
+  });
   app.get(ep('logout'), (req, res, next) => {
     logger.debug(`Processing ${req.url}`);
-    if (oidcConfig == null) {
+    if (!ready) {
       logger.warn('Not configured; ignoring request.');
       return next();
     }
@@ -347,7 +369,7 @@ exports.expressCreateServer = (hookName, {app}) => {
 };
 
 exports.authenticate = (hookName, {req, res, users}) => {
-  if (oidcConfig == null) return;
+  if (!ready) return;
   logger.debug('authenticate hook for', req.url);
   const {ep_solid_oidc: {userinfo} = {}} = req.session;
   if (userinfo == null) { // Nullish means the user isn't authenticated.
@@ -380,7 +402,7 @@ exports.authenticate = (hookName, {req, res, users}) => {
 };
 
 exports.authnFailure = (hookName, {req, res}) => {
-  if (oidcConfig == null) return;
+  if (!ready) return;
   // Normally the user is redirected to the login page which would then redirect the user back once
   // authenticated. For non-GET requests, send a 401 instead because users can't be redirected back.
   // Also send a 401 if an Authorization header is present to facilitate API error handling.
@@ -420,7 +442,7 @@ exports.authnFailure = (hookName, {req, res}) => {
 };
 
 exports.preAuthorize = (hookName, {req}) => {
-  if (oidcConfig == null) return;
+  if (!ready) return;
   if (req.path.startsWith(ep(''))) return true;
   return;
 };

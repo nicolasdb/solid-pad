@@ -22,7 +22,11 @@ Only if you set `SHARE_WITH_MEMBERS=true` (off by default) does the pad write th
 <#agent> a acl:Authorization; acl:agent <AGENT-WEBID>;  acl:accessTo <POD/collective/snapshots/pad/>; acl:default <POD/collective/snapshots/pad/>; acl:mode acl:Read, acl:Write, acl:Control.
 ```
 
-## 2. Register the pad at the provider
+## 2. The pad at the providers
+
+Nothing to do: the pad identifies itself to every Solid provider with its Client ID Document,
+`<PUBLIC_URL>/ep_solid_oidc/client.jsonld` (the gateway must let `/ep_solid_oidc/` through; the
+example Caddyfile does). Optionally, a client registered at the default provider:
 
 ```sh
 scripts/register-oidc-client.sh https://pod.example.org https://pad.example.org
@@ -40,4 +44,4 @@ Run `docs/manual-tests.md`. In short: a member signs in and edits; someone not o
 
 ## What the pad never does
 
-It writes nowhere but `<pod>/collective/snapshots/pad/` (one write target, enforced in code and tested), never to a member's pod, and never puts a group in an ACL. Members need no pod of their own on this provider: a WebID at the provider is enough (v1 has one issuer).
+It writes nowhere but `<pod>/collective/snapshots/pad/` (one write target, enforced in code and tested), never to a member's pod, and never puts a group in an ACL. Members need no pod on the collective's provider: a WebID at any Solid provider is enough, if their profile names that provider.
