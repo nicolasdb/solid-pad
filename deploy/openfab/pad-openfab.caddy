@@ -1,10 +1,27 @@
 # For openfab-lab/syntonie-gateway: caddy/sites/pad.caddy there.
 # The container joins the gateway's `gateway` network (PAD_NETWORK) under the alias `pad-openfab` (PAD_NAME).
 # Etherpad authorizes its HTTP API and static files whatever the plugins say: keep them off the internet.
+#
+# The landing (2026-12-06): a static page built by nicolasdb/solid-ui (examples/openfab-pad), in
+# /srv/www/pad.openfab.be/_landing/. It is the front door for anyone WITHOUT a pad session cookie
+# (express_sid): its sign-in form goes to /ep_solid_oidc/login?issuer=…. With the cookie, / goes to
+# Etherpad as before (a member signed in lands on the pad's home). `route` keeps the order as written
+# (handle/respond would otherwise be sorted by Caddy).
 pad.openfab.be {
 	import security
 	import logs
-	@blocked path /api /api/* /admin /admin/* /oidc /oidc/* /stats /stats*
-	respond @blocked "Not found" 404
-	reverse_proxy pad-openfab:9001
+	route {
+		@blocked path /api /api/* /admin /admin/* /oidc /oidc/* /stats /stats*
+		respond @blocked "Not found" 404
+		@front {
+			path /
+			not header Cookie *express_sid=*
+		}
+		rewrite @front /_landing/index.html
+		handle /_landing/* {
+			root * /srv/www/pad.openfab.be
+			file_server
+		}
+		reverse_proxy pad-openfab:9001
+	}
 }

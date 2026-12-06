@@ -87,7 +87,16 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-06. **PR 8, plugins added after the first start were never loaded.** `var/` is the named volume (the database); Docker fills it from the image only when it is created, so `var/installed_plugins.json` stayed at the first image's list. The entrypoint now writes the image's list at every start. Any instance would have hit this on its first plugin added.
 - 2026-12-06. **PR 9, 10, 11, snapshot Markdown:** pad lines kept as hard line breaks (they were joined into one paragraph), `ep_headings2` for real headings, typed Markdown passed through unescaped (collectives type it by hand; no Etherpad plugin interprets it), nested lists indented (Etherpad writes a sub-list beside its item). `ep_author_neat2`: authorship as an underline.
 
+- 2026-12-06. **PR 13, any Solid provider** (Client ID Document, the profile must name the provider that signed), after a security review that found and closed a forged-issuer hole before release. Deployed `sha-5025403…`; pod.syntonie.be and pod.mapsofmaking.org accept the pad's client document.
+- 2026-12-06. **First real sign-in via pod.syntonie.be refused**: the person had picked the organisation's WebID (`id.syntonie.be/profile/card#me`) at the provider, which remembered it ("Let this app stay signed in", ticked by default), so every retry came back to Etherpad's bare "Forbidden". **PR 14**: a refusal page (WebID, reason, "Changer de compte" with `prompt=consent`). Deployed `sha-decea44…`.
+- 2026-12-06. **Landing** (nicolasdb/solid-ui `examples/openfab-pad`, skin `kit`, built with `scripts/build.mjs`, stylesheet links made absolute under `/_landing/`): copied to `/srv/www/pad.openfab.be/_landing/`, gateway `sites/pad.caddy` replaced (old one kept as `/srv/gateway/pad.caddy.bak-2026-12-06`), validated on a copy with the running image, then `caddy reload`. `/` without the `express_sid` cookie serves the landing; with it, Etherpad as before. Checked: landing 200, its CSS and fonts 200, `/api` 404, `/p/…` to sign-in, the other sites on the gateway unchanged.
+  To update it: rebuild in solid-ui, replace `/srv/www/pad.openfab.be/_landing/` (no reload needed).
+
 ## Open points
+
+- **Who am I, and sign out, inside the pad.** Nothing in Etherpad shows which WebID is signed in, and there is no sign-out button (only `/ep_solid_oidc/logout` by hand). Sign-out also leaves the `express_sid` cookie, so `/` goes to Etherpad (and its default provider) rather than the landing: clear the cookie on logout. Nice to have (Nicolas, 2026-12-06).
+- **A stale session cookie skips the landing**: someone whose pad session expired but whose cookie remains is sent to the default provider's sign-in, not to the landing's provider field.
+
 
 - **Members on other providers cannot sign in (blocker for the real collective).** The one member today, Nicolas (`pod.nicolasdb.eu`, issuer `https://pod.nicolasdb.eu/`), says `org:memberOf` OpenFab but is sent to `pod.syntonie.be`'s login. Test with a person on `pod.syntonie.be`; several issuers is the next slice (a design change).
 
