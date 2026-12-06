@@ -231,7 +231,9 @@ const configFor = async (issuerUrl) => {
   // Check the id_token's signature against the provider's keys (openid-client v6 does not by
   // default: it trusts the TLS channel to the token endpoint). The key fetch goes through the
   // guarded fetch like everything else.
-  if (typeof oidc.enableNonRepudiationChecks === 'function') oidc.enableNonRepudiationChecks(config);
+  // Fail closed: an openid-client without this function would silently skip the check.
+  if (typeof oidc.enableNonRepudiationChecks !== 'function') throw new Error('openid-client cannot check id_token signatures');
+  oidc.enableNonRepudiationChecks(config);
   const entry = {config, at: Date.now()};
   if (isDefault) {
     defaultConfig = entry;
@@ -294,8 +296,12 @@ exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}}}) => 
   // test setup; an https default goes through the same guard as everyone.
   const defaultOrigin = new URL(settings.issuer).origin;
   const trustedOrigins = defaultOrigin.startsWith('http:') ? [defaultOrigin] : [];
-  const publicDispatcher = new undici.Agent({connect: {lookup: issuerLib.safeLookup(), ...(caBundle ? {ca: caBundle} : {})}});
-  const publicFetch = publicFetchForTesting || ((u, o) => undici.fetch(u, {...o, dispatcher: publicDispatcher}));
+  // A custom CA (settings.ca) replaces Node's trust store, so it is used for the default provider
+  // only: with it everywhere, every public provider would fail TLS.
+  const publicDispatcher = new undici.Agent({connect: {lookup: issuerLib.safeLookup()}});
+  const defaultDispatcher = caBundle ? new undici.Agent({connect: {lookup: issuerLib.safeLookup(), ca: caBundle}}) : publicDispatcher;
+  const publicFetch = publicFetchForTesting || ((u, o) => undici.fetch(u, {...o,
+    dispatcher: new URL(String(u)).origin === defaultOrigin ? defaultDispatcher : publicDispatcher}));
   const trustedFetch = caBundle ? buildCustomFetch(caBundle) : fetch;
   guardedFetchFn = issuerLib.guardedFetch({
     guard: issuerLib.makeGuard({trustedOrigins}),
@@ -319,6 +325,12 @@ exports.expressCreateServer = (hookName, {app}) => {
       }
       const oidcSession = req.session.ep_solid_oidc || {};
       if (oidcSession.callbackChecks == null) throw new Error('missing authentication checks');
+      // The callback fetches from the chosen provider too (token, keys, profile): it shares the
+      // limit on sign-ins being resolved, except at the default provider (review 2026-12-06).
+      const counted = !!oidcSession.callbackChecks.issuer && oidcSession.callbackChecks.issuer !== defaultHref();
+      if (counted && resolving >= MAX_RESOLVING) return signInPage(res, 503, 'Too many sign-ins at once. Try again in a moment.');
+      if (counted) resolving += 1;
+      try {
       // The provider is the one this session chose at /login, never one named by the callback's
       // query: openid-client then checks the response's `iss` (RFC 9207) against it, which is
       // what stops a mix-up between providers.
@@ -361,6 +373,9 @@ exports.expressCreateServer = (hookName, {app}) => {
       // transient backchannel failure.
       delete oidcSession.callbackChecks;
       delete oidcSession.next;
+      } finally {
+        if (counted) resolving -= 1;
+      }
     } catch (err) {
       return next(err);
     }

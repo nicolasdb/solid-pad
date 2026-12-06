@@ -32,6 +32,8 @@ const net = async (url, opts = {}) => {
   if (url === 'https://legit.example/.well-known/openid-configuration') return json(meta('legit.example'));
   if (url === 'https://evil.example/.well-known/openid-configuration') return json(meta('evil.example', 'https://legit.example/'));
   if (url === 'https://other.example/.well-known/openid-configuration') return json(meta('other.example'));
+  // openid-client skips its own issuer check for *.b2clogin.com: only ours refuses this one.
+  if (url === 'https://evil.b2clogin.com/.well-known/openid-configuration') return json(meta('evil.b2clogin.com', 'https://legit.example/'));
   if (url.endsWith('/jwks')) return json({keys: [jwk]});
   if (url.endsWith('/token')) {
     tokenRequests.push({url, body: String(opts.body || '')});
@@ -87,6 +89,8 @@ describe('multi-issuer sign-in against fake providers', () => {
   });
   it('refuses a provider whose document claims another issuer', async () => {
     await expect(plugin.exportedForTestingOnly.configFor('https://evil.example/')).rejects.toThrow();
+    // Our own check (index.js configFor), not openid-client's: it skips this host.
+    await expect(plugin.exportedForTestingOnly.configFor('https://evil.b2clogin.com/')).rejects.toThrow(/names another provider/);
   });
   it('never sends the secret elsewhere, and the default sign-in still goes to the default provider', async () => {
     const {res} = await login(null);

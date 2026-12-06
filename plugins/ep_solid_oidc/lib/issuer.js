@@ -66,7 +66,7 @@ for (const [a, p] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127
 const globalV6 = new net.BlockList();
 globalV6.addSubnet('2000::', 3, 'ipv6');
 const blockedV6 = new net.BlockList();
-for (const [a, p] of [['2001:db8::', 32], ['2002::', 16], ['2001::', 32], ['2001:10::', 28], ['2001:20::', 28]]) {
+for (const [a, p] of [['2001:db8::', 32], ['3fff::', 20], ['2002::', 16], ['2001::', 32], ['2001:10::', 28], ['2001:20::', 28]]) {
   blockedV6.addSubnet(a, p, 'ipv6');
 }
 

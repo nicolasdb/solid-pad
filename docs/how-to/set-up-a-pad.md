@@ -34,6 +34,11 @@ scripts/register-oidc-client.sh https://pod.example.org https://pad.example.org
 
 prints `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`.
 
+The pad reaches every https provider, the default one included, only at a **public address**
+(the sign-in's SSRF guard). If `OIDC_ISSUER`'s name resolves to a private address from inside the
+pad's container (split DNS, `extra_hosts`, the pod on the same Docker network by name), every
+sign-in fails: let it resolve to its public address.
+
 ## 3. Configure and start
 
 Copy `instance-template/` to the server, copy `.env.example` to `.env` and fill it in (every variable is described in it; the container stops and names what is missing). `docker compose up -d`. Add the gateway site (`instance-template/Caddyfile.example`, or `gateway/sites/pad-collective.caddy.example` in vps-infra). Optionally mount the vertical's skin (`mount-a-skin.md`).
