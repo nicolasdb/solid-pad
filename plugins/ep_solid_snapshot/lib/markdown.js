@@ -7,6 +7,12 @@
  * as `<br>` and underline as `<u>`; there is no Markdown for underline, so its text is kept plain.
  * Strike-through becomes `~~`.
  *
+ * Typed Markdown passes through: Turndown's escaping is off. Etherpad never interprets what is
+ * typed (no plugin does, ep_markdown says so), and collectives type Markdown by hand, so a line
+ * typed "# Title" or "**bold**" in the pad is a heading or bold in the snapshot (2026-12-06,
+ * asked on pad.openfab.be). Before, it came out escaped ("\# Title"). The cost: text that looks
+ * like Markdown by accident is read as Markdown.
+ *
  * Lines: a pad is a list of lines, not of paragraphs. One `<br>` is a hard line break (two
  * trailing spaces, CommonMark); two or more in a row are a paragraph break. Before 2026-12-06
  * the trailing-space cleanup also removed Turndown's hard breaks, so "User / maker / Password"
@@ -17,6 +23,7 @@ const TurndownService = require('turndown');
 
 const makeService = () => {
   const td = new TurndownService({headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*', strongDelimiter: '**'});
+  td.escape = (text) => text;
   td.addRule('br', {filter: 'br', replacement: () => `${HB}\n`});
   td.addRule('strike', {filter: ['del', 's', 'strike'], replacement: (content) => (content.trim() ? `~~${content}~~` : content)});
   return td;
