@@ -75,6 +75,8 @@ describe('roster handshake', () => {
     expect(logger.warn).toHaveBeenCalled();
   });
 
+});
+
 describe('roster.explain: why someone is out, for the refusal page', () => {
   const BOB = 'https://b.example/p#me';
   const profiles = {
