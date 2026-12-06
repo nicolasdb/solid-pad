@@ -57,6 +57,16 @@ sudo deploy/install.sh openfab sha-<full commit>
 
 First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600) from `deploy/openfab/env.example`, and stops. Fill the empty values, run the same command again: it pulls the image and starts the pad. To update, run it with a new tag. It never overwrites a `.env`.
 
+### Update and look (after the first start)
+
+- **Update to a new image:** in `/srv/pad-openfab/.env` set `PAD_TAG=sha-<full commit of main>` (CI publishes it once the `image` job of that commit is green), then `sudo docker compose pull -q && sudo docker compose up -d`. The container is `pad-openfab-pad-1`; healthy after ~45 s. **A restart cuts open tabs for ~45 s** ("You have been disconnected", 502): reload them.
+- **Look:** the collective's design-system repo, one checkout per VPS (`/srv/openfab-design-system`, from `openfab-lab/design-system`), mounted with no rebuild (`docs/how-to/mount-a-skin.md`). Two lines in `.env`:
+  ```
+  COMPOSE_FILE=compose.yml:/srv/openfab-design-system/pad/compose.override.yml
+  DESIGN_SYSTEM=/srv/openfab-design-system
+  ```
+  A change of look is a commit in that repo, then `sudo git -C /srv/openfab-design-system pull` and `sudo docker compose up -d --force-recreate` here.
+
 ## Log
 
 - 2026-12-05. PR 3 merged (image `sha-6692207ea73588532eba41c74b0be31cb5a02e0c`). Checked on the server before any run: the gateway's network is `gateway`, so the first `install.sh` (which required a network called `proxy`) would have stopped at once. The network's name is now `PAD_NETWORK` in `.env`. Issuer, DNS and the public image confirmed (facts above). The gateway site gains the gateway's own `import security` and `import logs`.
@@ -70,10 +80,18 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-05. **Agent session expired** after ~20 min: every roster read 401, everyone refused ("roster unreadable … denying everyone"). Client credentials have no refresh token; `lib/agent.js` never signed in again. Fixed in PR 5 (sign in again before expiry, once on 401); meanwhile a `docker compose restart` buys a fresh session.
 - 2026-12-05. **First save** (button, pad `supertestOIDC`, revision 16): `collective/snapshots/pad/supertestOIDC.md` written, header source/revision/saved, readable in the backoffice. **`pad/` did not exist: the agent's PUT created it**, the grant being "edit" on `collective/snapshots/` (inherited). So an install needs no folder step; the grant can sit on `snapshots/`. Browser console: `GET /api/version-status` fails (the gateway blocks `/api`, Etherpad 3.3's update notice asks it), and missing i18n strings for the timeslider: both cosmetic, to fix in the skin/settings slice.
 
+- 2026-12-05 18:05. **PR 5 proven:** entry and a save 23 min after the agent's first sign-in (it signs in again before its token expires, and once on a 401).
+- 2026-12-05. **PR 6, Etherpad 3.3 settings:** `updates.tier: off` (no `/api/version-status` call, blocked at the gateway), `enableDarkMode: false` (Etherpad's own dark mode painted over the skin), `suppressPadDeletionTokenModal`, `enableMetrics: false`. A tab left open during a redeploy shows "disconnected": reload.
+- 2026-12-06. **Look:** `openfab-lab/design-system` created (same layout as `mapsofmaking/design-system`, tokens synced with the claude.ai design system), cloned to `/srv/openfab-design-system`, mounted through `COMPOSE_FILE` + `DESIGN_SYSTEM` (above). Audit 57/57.
+- 2026-12-06. **PR 7:** the home page of Etherpad 3.x mapped onto the skin (it ignores colibris's variables), menus and notices without animation, a confirmation drawn neutral and only errors in the danger colour (a successful save in OpenFab red read as an error), header shows `PAD_TITLE`. `ep_markdown` added.
+- 2026-12-06. **PR 8, plugins added after the first start were never loaded.** `var/` is the named volume (the database); Docker fills it from the image only when it is created, so `var/installed_plugins.json` stayed at the first image's list. The entrypoint now writes the image's list at every start. Any instance would have hit this on its first plugin added.
+- 2026-12-06. **PR 9, 10, 11, snapshot Markdown:** pad lines kept as hard line breaks (they were joined into one paragraph), `ep_headings2` for real headings, typed Markdown passed through unescaped (collectives type it by hand; no Etherpad plugin interprets it), nested lists indented (Etherpad writes a sub-list beside its item). `ep_author_neat2`: authorship as an underline.
+
 ## Open points
 
 - **Members on other providers cannot sign in (blocker for the real collective).** The one member today, Nicolas (`pod.nicolasdb.eu`, issuer `https://pod.nicolasdb.eu/`), says `org:memberOf` OpenFab but is sent to `pod.syntonie.be`'s login. Test with a person on `pod.syntonie.be`; several issuers is the next slice (a design change).
 
 - **One issuer.** Only WebIDs that sign in at `pod.syntonie.be` can enter (`docs/explanation/threat-model.md`). A member whose WebID is on another provider cannot, for now.
 - **Memory.** About 1.1 GiB free on the VPS before the pad; watch `docker stats` after the start.
-- **Snapshot folder.** `collective/snapshots/pad/` may not exist yet. Check where the backoffice grant lands (on `snapshots/` with `acl:default`, or on `pad/` itself) and that the first save creates the folder.
+- ~~**Snapshot folder.**~~ Settled 2026-12-05: the grant on `snapshots/` is inherited and the agent's first save creates `pad/`.
+- **Credentials in pads.** A pad's text lands in its history and, on save, on the collective's pod. Say so to members: no passwords in pads.
