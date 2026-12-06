@@ -18,6 +18,7 @@ RUN pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_oidc \
  && pnpm run plugins i --path /opt/solid-pad/plugins/ep_solid_snapshot \
  && pnpm run plugins i ep_markdown@12.0.44 \
  && pnpm run plugins i ep_headings2@0.2.145 \
+ && pnpm run plugins i ep_author_neat2@2.0.66 \
  && cp var/installed_plugins.json /opt/solid-pad/installed_plugins.json \
  && cp -r /opt/solid-pad/skin/solid-pad src/static/skins/solid-pad
 

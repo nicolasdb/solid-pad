@@ -27,6 +27,11 @@ describe('htmlToMarkdown (Etherpad getHTML shapes)', () => {
     expect(htmlToMarkdown('a<br><br>b')).toBe('a\n\nb\n');
     expect(htmlToMarkdown('a<br><br><br><br>b')).toBe('a\n\nb\n');
   });
+  it('passes Markdown typed in the pad through, unescaped (2026-12-06)', () => {
+    // Before: "\# PRUSALINK" and "\*\*test\*\*" in the snapshot.
+    expect(htmlToMarkdown('# PRUSALINK<br>**test** and _it_<br><br>1. one<br>2. two<br>- a'))
+        .toBe('# PRUSALINK  \n**test** and _it_\n\n1. one  \n2. two  \n- a\n');
+  });
   it('does not pass HTML through', () => {
     expect(htmlToMarkdown('<script>alert(1)</script>text')).not.toMatch(/<script>/);
   });
