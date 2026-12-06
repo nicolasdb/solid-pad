@@ -137,3 +137,22 @@ describe('multi-issuer sign-in against fake providers', () => {
     } finally { signingKey = privateKey; }
   });
 });
+
+describe('who is signed in, and sign-out', () => {
+  it('puts the WebID and a sign-out link in the toolbar, only for a signed-in session', () => {
+    const args = {content: '', renderContext: {req: {session: {ep_solid_oidc: {userinfo: {webid: ALICE}}}}}};
+    plugin.eejsBlock_editbarMenuRight('eejsBlock_editbarMenuRight', args);
+    expect(args.content).toContain('alice.example');
+    expect(args.content).toContain('https://pad.example/ep_solid_oidc/logout');
+    const anon = {content: '', renderContext: {req: {session: {}}}};
+    plugin.eejsBlock_editbarMenuRight('eejsBlock_editbarMenuRight', anon);
+    expect(anon.content).toBe('');
+  });
+  it('sign-out ends the session AND clears the cookie, so / shows the landing again', async () => {
+    const res = {...mkRes(), cleared: null, clearCookie(n, o) { this.cleared = [n, o]; }};
+    await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout', session: {destroy: (cb) => cb()}}, res, () => {});
+    expect(res.cleared).toEqual(['express_sid', {path: '/'}]);
+    expect([res.statusCode, res.redirected]).toEqual([303, 'https://pad.example/']);
+  });
+});
+

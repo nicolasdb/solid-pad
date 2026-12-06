@@ -88,6 +88,8 @@ const validSettings = new Ajv().compile({
 });
 
 const ep = (endpoint) => `/ep_solid_oidc/${endpoint}`;
+// Etherpad's session cookie (`${settings.cookie.prefix}express_sid`), cleared on sign-out.
+let sessionCookie = 'express_sid';
 const endpointUrl = (endpoint) => new URL(ep(endpoint).substr(1), settings.base_url).toString();
 
 const callbackUrlFromRequest = (req) => {
@@ -264,8 +266,9 @@ exports.init_ep_solid_oidc = async (hookName, {logger: l}) => {
   await loadOidc();
 };
 
-exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}}}) => {
+exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}, cookie = {}}}) => {
   ready = false;
+  sessionCookie = `${cookie.prefix || ''}express_sid`;
   configs.clear();
   defaultConfig = null;
   settings = null;
@@ -445,7 +448,13 @@ exports.expressCreateServer = (hookName, {app}) => {
       logger.warn('Not configured; ignoring request.');
       return next();
     }
-    req.session.destroy(() => res.redirect(303, settings.base_url));
+    // Clear the cookie too: the gateway serves the landing at / only to a browser without it
+    // (deploy/openfab/pad-openfab.caddy); with it left behind, / went back to Etherpad, which sent
+    // the person straight to the default provider and, the choice being remembered there, back in.
+    req.session.destroy(() => {
+      res.clearCookie(sessionCookie, {path: '/'});
+      res.redirect(303, settings.base_url);
+    });
   });
 };
 
@@ -543,3 +552,21 @@ exports.exportedForTestingOnly = {
   pickAuthMethod,
   validSettings,
 };
+
+// Who is signed in, and "Sign out", in the pad's toolbar and on the home page (lib/account.js).
+const account = require('./lib/account');
+const signedInWebId = (renderContext) => {
+  const req = renderContext && renderContext.req;
+  const info = req && req.session && req.session.ep_solid_oidc && req.session.ep_solid_oidc.userinfo;
+  return info && typeof info.webid === 'string' ? info.webid : null;
+};
+const addAccount = (tag, place) => (hookName, args) => {
+  if (!ready) return;
+  const webId = signedInWebId(args.renderContext);
+  if (webId) args.content += account.accountHtml({webId, logoutUrl: endpointUrl('logout'), tag, place});
+};
+exports.eejsBlock_editbarMenuRight = addAccount('li', 'pad');
+exports.eejsBlock_indexWrapper = addAccount('div', 'home');
+const addStyles = (hookName, args) => { if (ready) args.content += account.ACCOUNT_CSS; };
+exports.eejsBlock_styles = addStyles;
+exports.eejsBlock_indexCustomStyles = addStyles;

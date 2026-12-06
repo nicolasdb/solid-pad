@@ -55,3 +55,9 @@ Run log: _(date, version, who, what failed)_
 2. Expect "Accès refusé" with that WebID, the reason (not listed / org:memberOf missing / roster unreadable) and the provider prefilled. Not Etherpad's bare "Forbidden".
 3. "Changer de compte": the provider shows its WebID choice again (prompt=consent), even with "Let this app stay signed in" ticked last time. Pick your own WebID: the pad opens.
 
+## 2h. Who am I, and sign out
+
+1. Signed in, open a pad: the toolbar's right end shows your WebID, short (`pod.nicolasdb.eu/nicolas`; the full one on hover) and "Se déconnecter" (in the pad's language).
+2. Same on the home page (`/` with a session), top right.
+3. "Se déconnecter": you land on the landing (not Etherpad, not the provider). Signing in again goes through the provider field.
+
