@@ -18,7 +18,9 @@
 const fs = require('node:fs');
 
 const REQUIRED = [
-  'PUBLIC_URL', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
+  // OIDC_CLIENT_ID/SECRET are optional since multi-issuer (2026-12-06): without them the pad is a
+  // public client named by its Client ID Document at every provider, the default one included.
+  'PUBLIC_URL', 'OIDC_ISSUER',
   'COLLECTIVE_URL', 'AGENT_CLIENT_ID', 'AGENT_CLIENT_SECRET', 'ADMIN_PASSWORD',
 ];
 
@@ -68,9 +70,12 @@ const renderSettings = (rawEnv) => {
     dbSettings: JSON.parse(env.DB_SETTINGS || '{"filename": "/opt/etherpad-lite/var/etherpad.db"}'),
     users: {admin: {password: env.ADMIN_PASSWORD, is_admin: true}},
     ep_solid_oidc: {
+      // The default provider (a sign-in that names none). Any Solid provider is accepted; the
+      // WebID's profile must name the one that signed (ep_solid_oidc/lib/issuer.js).
       issuer: env.OIDC_ISSUER,
-      client_id: env.OIDC_CLIENT_ID,
-      client_secret: env.OIDC_CLIENT_SECRET,
+      ...(env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET
+        ? {client_id: env.OIDC_CLIENT_ID, client_secret: env.OIDC_CLIENT_SECRET} : {}),
+      client_name: env.PAD_TITLE || 'Pad',
       base_url: env.PUBLIC_URL,
       scope: ['openid', 'webid'],
     },

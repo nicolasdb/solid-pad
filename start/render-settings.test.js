@@ -39,6 +39,14 @@ describe('renderSettings', () => {
     expect(s.ep_solid_oidc.scope).toEqual(['openid', 'webid']);
     expect(s.ep_solid_collective.agent.oidc_issuer).toBe('https://pod.example.org/');
   });
+  it('needs no registered client: the Client ID Document is enough (multi-issuer)', () => {
+    const {OIDC_CLIENT_ID: _a, OIDC_CLIENT_SECRET: _b, ...rest} = env;
+    const s = renderSettings(rest).ep_solid_oidc;
+    expect(s.client_id).toBeUndefined();
+    expect(s.issuer).toBe('https://pod.example.org/');
+    expect(renderSettings(env).ep_solid_oidc.client_id).toBe('c');
+    expect(renderSettings({...env, PAD_TITLE: 'OpenFab pad'}).ep_solid_oidc.client_name).toBe('OpenFab pad');
+  });
   it('names every missing variable and none of the values', () => {
     for (const k of REQUIRED) {
       const {[k]: _, ...rest} = env;

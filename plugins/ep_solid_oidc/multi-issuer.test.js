@@ -1,0 +1,129 @@
+// The sign-in end to end against fake providers, with the real openid-client: the review's proof
+// of concept (2026-12-06) kept as a regression test. A forged discovery document claimed the
+// default provider's issuer, got the registered client's secret, a session as a member, and
+// replaced the default configuration for everyone. Each case below is one door it went through.
+import {describe, it, expect, beforeAll} from 'vitest';
+import {createRequire} from 'node:module';
+import crypto from 'node:crypto';
+const require = createRequire(import.meta.url);
+const dns = require('node:dns');
+const plugin = require('./index.js');
+
+const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+const json = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: {'content-type': 'application/json'}});
+const {privateKey, publicKey} = crypto.generateKeyPairSync('ec', {namedCurve: 'P-256'});
+const otherKey = crypto.generateKeyPairSync('ec', {namedCurve: 'P-256'}).privateKey;
+const jwk = {...publicKey.export({format: 'jwk'}), kid: 'k1', alg: 'ES256', use: 'sig'};
+let signingKey = privateKey;
+const sign = (claims) => {
+  const h = b64({alg: 'ES256', kid: 'k1', typ: 'JWT'}); const p = b64(claims);
+  return `${h}.${p}.${crypto.sign('sha256', Buffer.from(`${h}.${p}`), {key: signingKey, dsaEncoding: 'ieee-p1363'}).toString('base64url')}`;
+};
+const meta = (host, issuer = `https://${host}/`) => ({
+  issuer, authorization_endpoint: `https://${host}/auth`, token_endpoint: `https://${host}/token`, jwks_uri: `https://${host}/jwks`,
+  response_types_supported: ['code'], token_endpoint_auth_methods_supported: ['client_secret_post', 'none'],
+  authorization_response_iss_parameter_supported: true, id_token_signing_alg_values_supported: ['ES256'],
+});
+const ALICE = 'https://alice.example/profile/card#me';
+const tokenRequests = [];
+const token = {iss: null, aud: null, nonce: null};
+const net = async (url, opts = {}) => {
+  url = String(url);
+  if (url === 'https://legit.example/.well-known/openid-configuration') return json(meta('legit.example'));
+  if (url === 'https://evil.example/.well-known/openid-configuration') return json(meta('evil.example', 'https://legit.example/'));
+  if (url === 'https://other.example/.well-known/openid-configuration') return json(meta('other.example'));
+  // openid-client skips its own issuer check for *.b2clogin.com: only ours refuses this one.
+  if (url === 'https://evil.b2clogin.com/.well-known/openid-configuration') return json(meta('evil.b2clogin.com', 'https://legit.example/'));
+  if (url.endsWith('/jwks')) return json({keys: [jwk]});
+  if (url.endsWith('/token')) {
+    tokenRequests.push({url, body: String(opts.body || '')});
+    const now = Math.floor(Date.now() / 1000);
+    return json({access_token: 'x', token_type: 'Bearer', id_token: sign({iss: token.iss, aud: token.aud, sub: ALICE, webid: ALICE, nonce: token.nonce, iat: now, exp: now + 300})});
+  }
+  if (url === 'https://alice.example/profile/card') return new Response('<#me> <http://www.w3.org/ns/solid/terms#oidcIssuer> <https://other.example/> .');
+  if (url === 'https://mallory.example/profile/card') return new Response('<#me> <http://www.w3.org/ns/solid/terms#oidcIssuer> <https://evil.example/.well-known/openid-configuration> .');
+  return new Response('nope', {status: 404});
+};
+
+const routes = {};
+const mkRes = () => ({redirected: null, statusCode: 200, body: '',
+  status(s) { this.statusCode = s; return this; }, type() { return this; }, set() { return this; },
+  send(b) { this.body = b; return this; }, redirect(s, u) { this.statusCode = s; this.redirected = u; }});
+const login = async (issuer, session = {}) => {
+  const res = mkRes();
+  let error = null;
+  await routes['/ep_solid_oidc/login']({query: issuer ? {issuer} : {}, session, url: '/x'}, res, (e) => { error = e; });
+  return {res, session, error};
+};
+const callback = async (session, {iss = token.iss} = {}) => {
+  const au = new URL(session.lastRedirect);
+  const url = `/ep_solid_oidc/callback?code=abc&state=${au.searchParams.get('state')}${iss ? `&iss=${encodeURIComponent(iss)}` : ''}`;
+  const res = mkRes();
+  let error = null;
+  await routes['/ep_solid_oidc/callback']({url, originalUrl: url, session}, res, (e) => { error = e; });
+  return {res, error};
+};
+const start = async (issuer, iss) => {
+  const {res, session} = await login(issuer);
+  const au = new URL(res.redirected);
+  session.lastRedirect = res.redirected;
+  Object.assign(token, {iss, aud: au.searchParams.get('client_id'), nonce: au.searchParams.get('nonce')});
+  return session;
+};
+
+beforeAll(async () => {
+  dns.promises.lookup = async () => [{address: '93.184.216.34', family: 4}];
+  plugin.exportedForTestingOnly.setPublicFetchForTesting(net);
+  const quiet = {debug() {}, info() {}, warn() {}, error() {}};
+  await plugin.init_ep_solid_oidc('init', {logger: quiet});
+  await plugin.loadSettings('loadSettings', {settings: {ep_solid_oidc: {
+    base_url: 'https://pad.example/', issuer: 'https://legit.example/', client_id: 'pad', client_secret: 's3cret', scope: ['openid', 'webid'],
+  }}});
+  plugin.expressCreateServer('x', {app: {get: (p, h) => { routes[p] = h; }}});
+});
+
+describe('multi-issuer sign-in against fake providers', () => {
+  it('refuses a /.well-known/ address, typed or named by a profile', async () => {
+    expect((await login('https://evil.example/.well-known/openid-configuration')).res.statusCode).toBe(400);
+    expect((await login('https://mallory.example/profile/card#me')).res.statusCode).toBe(400);
+  });
+  it('refuses a provider whose document claims another issuer', async () => {
+    await expect(plugin.exportedForTestingOnly.configFor('https://evil.example/')).rejects.toThrow();
+    // Our own check (index.js configFor), not openid-client's: it skips this host.
+    await expect(plugin.exportedForTestingOnly.configFor('https://evil.b2clogin.com/')).rejects.toThrow(/names another provider/);
+  });
+  it('never sends the secret elsewhere, and the default sign-in still goes to the default provider', async () => {
+    const {res} = await login(null);
+    expect(res.redirected.startsWith('https://legit.example/auth')).toBe(true);
+    expect(tokenRequests.filter((r) => !r.url.startsWith('https://legit.example/'))).toEqual([]);
+  });
+  it('lets a member in through the provider their profile names, as a public client', async () => {
+    const session = await start('other.example', 'https://other.example/');
+    expect(token.aud).toBe('https://pad.example/ep_solid_oidc/client.jsonld');
+    const {res} = await callback(session);
+    expect(res.statusCode).toBe(303);
+    expect(session.ep_solid_oidc.userinfo).toEqual({sub: ALICE, webid: ALICE, iss: 'https://other.example/'});
+    expect(tokenRequests.at(-1).body).not.toContain('s3cret');
+  });
+  it('refuses a provider the profile does not name, and stores nothing', async () => {
+    const session = await start(null, 'https://legit.example/');
+    const {res} = await callback(session);
+    expect(res.statusCode).toBe(403);
+    expect(session.ep_solid_oidc.userinfo).toBeUndefined();
+  });
+  it('refuses a callback without iss from a non-default provider (mix-up)', async () => {
+    const session = await start('other.example', 'https://other.example/');
+    const {error} = await callback(session, {iss: null});
+    expect(error).toBeTruthy();
+    expect(session.ep_solid_oidc.userinfo).toBeUndefined();
+  });
+  it('refuses an id_token signed with another key', async () => {
+    const session = await start('other.example', 'https://other.example/');
+    signingKey = otherKey;
+    try {
+      const {error} = await callback(session);
+      expect(error).toBeTruthy();
+      expect(session.ep_solid_oidc.userinfo).toBeUndefined();
+    } finally { signingKey = privateKey; }
+  });
+});
