@@ -48,3 +48,10 @@ Run with `<pad>/ep_solid_oidc/login?issuer=<what a person types>` (the landing's
 
 ---
 Run log: _(date, version, who, what failed)_
+
+## 2g. Refused, then switch account (refusal page)
+
+1. Sign in with a WebID that is not on the roster (OpenFab 2026-12-06: the organisation's own WebID, `https://id.syntonie.be/profile/card#me`, chosen by mistake and remembered by the provider).
+2. Expect "Accès refusé" with that WebID, the reason (not listed / org:memberOf missing / roster unreadable) and the provider prefilled. Not Etherpad's bare "Forbidden".
+3. "Changer de compte": the provider shows its WebID choice again (prompt=consent), even with "Let this app stay signed in" ticked last time. Pick your own WebID: the pad opens.
+

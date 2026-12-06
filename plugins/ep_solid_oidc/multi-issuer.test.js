@@ -105,6 +105,16 @@ describe('multi-issuer sign-in against fake providers', () => {
     expect(session.ep_solid_oidc.userinfo).toEqual({sub: ALICE, webid: ALICE, iss: 'https://other.example/'});
     expect(tokenRequests.at(-1).body).not.toContain('s3cret');
   });
+  it('passes prompt=consent (the refusal page\'s "switch account"), and nothing else', async () => {
+    const go = async (query) => {
+      const res = mkRes();
+      await routes['/ep_solid_oidc/login']({query, session: {}, url: '/x'}, res, () => {});
+      return new URL(res.redirected).searchParams.get('prompt');
+    };
+    expect(await go({issuer: 'other.example', prompt: 'consent'})).toBe('consent');
+    expect(await go({prompt: 'none'})).toBeNull();
+    expect(await go({})).toBeNull();
+  });
   it('refuses a provider the profile does not name, and stores nothing', async () => {
     const session = await start(null, 'https://legit.example/');
     const {res} = await callback(session);

@@ -5,6 +5,7 @@
       "hooks": {
         "loadSettings": "ep_solid_collective/index:loadSettings",
         "authorize": "ep_solid_collective/index:authorize",
+        "authzFailure": "ep_solid_collective/index:authzFailure",
         "handleMessage": "ep_solid_collective/index:handleMessage"
       }
     }
