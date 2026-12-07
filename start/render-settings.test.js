@@ -59,3 +59,15 @@ describe('renderSettings', () => {
     expect(() => renderSettings({...env, ADMIN_PASSWORD: 'short'})).toThrow(/16/);
   });
 });
+
+describe('renderSettings: the landing for signed-out visitors', () => {
+  it('is off unless LANDING_PATH is set', () => {
+    expect(renderSettings(env).ep_solid_oidc.landing_path).toBeUndefined();
+    expect(renderSettings({...env, LANDING_PATH: '/signin'}).ep_solid_oidc.landing_path).toBe('/signin');
+  });
+  it('refuses anything that is not a path on the pad', () => {
+    for (const bad of ['signin', '//evil.example/', '/\\evil.example', 'https://evil.example/']) {
+      expect(() => renderSettings({...env, LANDING_PATH: bad})).toThrow(/LANDING_PATH/);
+    }
+  });
+});

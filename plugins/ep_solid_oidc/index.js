@@ -57,6 +57,9 @@ const validSettings = new Ajv().compile({
     client_secret: {type: 'string'},
     // The name providers show on their consent page (the Client ID Document's client_name).
     client_name: {type: 'string'},
+    // Where a signed-out visitor is sent (a path on the pad's origin, e.g. "/signin"), when the
+    // gateway serves the instance's landing there. Unset: straight to the default provider.
+    landing_path: {type: 'string'},
     // Path to a PEM-encoded certificate authority bundle (or the PEM
     // content itself, recognised by a leading `-----BEGIN`). Used to verify
     // TLS connections to identity providers that present a certificate
@@ -320,6 +323,12 @@ exports.loadSettings = async (hookName, {settings: {ep_solid_oidc: s = {}, cooki
   };
   // Make sure base_url ends with '/' so that relative URLs are appended:
   if (!settings.base_url.endsWith('/')) settings.base_url += '/';
+  // A path on the pad's own origin only: "//x" or "/\\x" would resolve to another site.
+  if (settings.landing_path != null && !(/^\/(?![\/\\])/.test(settings.landing_path) &&
+      sameOrigin(new URL(settings.landing_path, settings.base_url).toString()))) {
+    logger.error('ep_solid_oidc.landing_path must be a path on the pad, starting with one "/"; ignored.');
+    delete settings.landing_path;
+  }
   logger.debug('Settings:', {...settings, client_secret: '********'});
   const caBundle = loadCaBundle(settings.ca);
   // Requests to strangers' addresses connect only to public addresses (checked again at connect
@@ -573,8 +582,27 @@ exports.authnFailure = (hookName, {req, res}) => {
   // 2026-12-06; the callback checks again before redirecting).
   const next = new URL(req.url.slice(1), settings.base_url);
   req.session.ep_solid_oidc.next = sameOrigin(next.toString()) ? next.toString() : settings.base_url;
+  // Signed out, with a landing: send the person there, not to the default provider. The gateway
+  // serves the landing at / only to a browser WITHOUT the session cookie, so in three cases a
+  // person was sent to the default provider's sign-in instead of the provider field (2026-12-06): a session
+  // expired but its cookie still there; a sign-in abandoned at the provider (/login had already set
+  // the cookie), then back to /; a shared /p/… link opened with no session. A member of another
+  // provider could not get out of that. The session (and `next`, the page asked for) is kept: the
+  // landing's form goes to /login in the same session, and the callback brings the person back to
+  // that page. If the landing path ever reaches Etherpad (the gateway does not serve it), fall back
+  // to the default provider rather than redirect to it again forever.
+  const landing = landingUrl();
+  if (landing != null && pathOf(req) !== landing.pathname) {
+    res.redirect(303, landing.toString());
+    return true;
+  }
   res.redirect(303, endpointUrl('login'));
   return true;
+};
+
+const landingUrl = () => (settings && settings.landing_path ? new URL(settings.landing_path, settings.base_url) : null);
+const pathOf = (req) => {
+  try { return new URL(req.originalUrl || req.url, settings.base_url).pathname; } catch (e) { return null; }
 };
 
 exports.preAuthorize = (hookName, {req}) => {
@@ -586,6 +614,7 @@ exports.preAuthorize = (hookName, {req}) => {
 exports.exportedForTestingOnly = {
   identityFromClaims,
   setSettingsForTesting: (s) => { settings = s; },
+  setReadyForTesting: (r) => { ready = r; },
   // Replaces the network for requests to strangers' addresses (tests and the review's PoC).
   setPublicFetchForTesting: (f) => { publicFetchForTesting = f; },
   configFor: (u) => configFor(u),
