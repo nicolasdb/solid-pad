@@ -101,7 +101,7 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 
 - ~~**Who am I, and sign out, inside the pad.**~~ The WebID and "Se déconnecter" in the toolbar and on the home page; sign-out clears the cookie (PR "account chip").
 - ~~**A stale session cookie skips the landing.**~~ Settled by PR 20 (2026-12-07, below).
-- **Switch WebID after sign-out.** "Se déconnecter" drops the pad's session, but the provider remembers the WebID chosen last ("Let this app stay signed in"): signing in again comes back as the same WebID, with no choice. Only the refusal page's "Changer de compte" (`?switch=1`, `prompt=consent`) asks again. A way to switch from a signed-in pad is still missing.
+- ~~**Switch WebID after sign-out.**~~ "Se déconnecter" used to drop only the pad's session: the provider remembered the WebID ("Let this app stay signed in") and signing in again came back as the same one. Settled 2026-12-07: sign-out always ends on the landing with `?switch=1` (`<base>/signin?switch=1` with LANDING_PATH), the landing signs in with `prompt=consent`, and the provider asks which WebID.
 
 
 

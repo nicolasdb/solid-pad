@@ -54,17 +54,20 @@ Run log: _(date, version, who, what failed)_
 1. Sign in with a WebID that is not on the roster (OpenFab 2026-12-06: the organisation's own WebID, `https://id.syntonie.be/profile/card#me`, chosen by mistake and remembered by the provider).
 2. Expect "Accès refusé" with that WebID, the reason (not listed / org:memberOf missing / roster unreadable) and the provider prefilled. Not Etherpad's bare "Forbidden".
 3. "Changer de compte": the provider shows its WebID choice again (prompt=consent), even with "Let this app stay signed in" ticked last time. Pick your own WebID: the pad opens.
+4. **MoM (`pad.mapsofmaking.org`, LANDING_PATH=/signin, 2026-12-07):** same test with the collective's own WebID, refused. "Changer de compte" goes straight to `https://pad.mapsofmaking.org/signin?switch=1` (no hop through `/`, which used to lose `?switch`), and the provider asks which WebID, every time.
 
 ## 2h. Who am I, and sign out
 
 1. Signed in, open a pad: the toolbar's right end shows your WebID, short (`pod.nicolasdb.eu/nicolas`; the full one on hover) and "Se déconnecter" (in the pad's language).
 2. Same on the home page (`/` with a session), top right.
-3. "Se déconnecter": you land on the landing (not Etherpad, not the provider). Signing in again goes through the provider field.
+3. "Se déconnecter": you land on the landing with `?switch=1` (not Etherpad, not the provider). Signing in again (prompt=consent) shows the provider's WebID choice, even with "Let this app stay signed in" ticked; it does not silently sign you back in as the same WebID.
+4. On MoM (LANDING_PATH=/signin) the same sign-out ends on `https://pad.mapsofmaking.org/signin?switch=1`; on OpenFab on `/?switch=1`.
 
 ## 2i. Ways back, and authorship (2026-12-06)
 
 1. Landing, a provider, then **Cancel** on its consent page: back on the landing (was a bare "Internal Server Error").
-2. Refused WebID: "Changer de compte" lands on the landing; signing in there asks the provider which WebID (consent page even if "stay signed in" was ticked).
+2. Refused WebID: "Changer de compte" lands on the landing (`?switch=1`; `/signin?switch=1` on MoM); signing in there asks the provider which WebID (consent page even if "stay signed in" was ticked).
+   Cancel at the provider and a stray callback also land on the landing (`/signin` if LANDING_PATH), without `?switch`.
 3. A typo in the provider (`pod.nicolasdb.be`): the error page's link goes back to the landing (it used to sign you in at the default provider, as the refused account again).
 4. Write in a pad from two browsers (or after clearing cookies): one author, named from your profile (`foaf:name`), or the short WebID.
 5. Home page: the WebID and "Sign out" sit left of Etherpad's settings gear, not on it.
