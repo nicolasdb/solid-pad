@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {parseCollectiveConfig, parseRoster, resolveCollective, parseMemberOf} from './collective';
+import {parseCollectiveConfig, parseRoster, resolveCollective, parseMemberOf, forwardingTarget} from './collective';
 
 const CONFIG = 'https://pod.example/coll/config.ttl';
 const head = `@prefix sc: <https://w3id.org/solid-collective/vocab#>. @prefix hs: <https://pod.nicolasdb.eu/hyperscope/vocab#>.
@@ -53,6 +53,7 @@ describe('resolveCollective (ADR 006 §10: collective.ttl, config.ttl only forwa
   it('follows an old config.ttl link once, through owl:sameAs', async () => {
     const c = await resolveCollective(reader({[OLD]: forward, [NEW]: newDoc}), OLD + '#openfab');
     expect(c.group).toBe(NEW + '#openfab');
+    expect(c.movedFrom).toBe(OLD + '#openfab'); // members not yet moved still name it
   });
   it('never requires config.ttl: a deleted forwarding note is only a 404 on an old link', async () => {
     await expect(resolveCollective(reader({[NEW]: newDoc}), OLD + '#openfab')).rejects.toThrow(/404/);
@@ -72,5 +73,21 @@ describe('parseMemberOf: the person\'s half of the handshake', () => {
     expect(parseMemberOf(profile(`<${G}>`), 'https://a.example/p/card', ME, G)).toBe(true);
     expect(parseMemberOf(profile('<https://other.example/c#y>'), 'https://a.example/p/card', ME, G)).toBe(false);
     expect(parseMemberOf(profile(`<${G}>`).replace('<#me>', '<#someone>'), 'https://a.example/p/card', ME, G)).toBe(false);
+  });
+});
+
+describe('forwardingTarget (copied from the backoffice, bcc7900)', () => {
+  const OLD = 'https://pod.example/coll/config.ttl';
+  const NEW = 'https://pod.example/coll/collective.ttl#x';
+  const owl = '@prefix owl: <http://www.w3.org/2002/07/owl#>.';
+  it('reads a note, only from the asked IRI', () => {
+    const t = `${owl} <#x> owl:sameAs <${NEW}>.`;
+    expect(forwardingTarget(t, OLD, OLD + '#x')).toBe(NEW);
+    expect(forwardingTarget(t, OLD, OLD + '#y')).toBe(null);
+  });
+  it('is null for a document that declares a collective, for two targets, and for bad Turtle', () => {
+    expect(forwardingTarget(`${owl} <#x> owl:sameAs <${NEW}>; a <https://w3id.org/solid-collective/vocab#Collective>.`, OLD, OLD + '#x')).toBe(null);
+    expect(forwardingTarget(`${owl} <#x> owl:sameAs <${NEW}>, <https://e.example/c#z>.`, OLD, OLD + '#x')).toBe(null);
+    expect(forwardingTarget('<<<', OLD, OLD + '#x')).toBe(null);
   });
 });

@@ -80,3 +80,11 @@ Each case used to go straight to the default provider's sign-in. Expect the land
 2. **Abandoned sign-in:** landing, a provider, then the browser's Back button (not Cancel), then `/`: the landing again.
 3. **Shared link, no session:** a private window, `https://pad.openfab.be/p/<name>`: the landing; sign in at `pod.nicolasdb.eu`: the pad `<name>` opens (not the home page).
 4. **Gateway without /signin** (only if testing an instance before its site is updated): `/signin` reaches Etherpad, which sends you to the default provider once, no redirect loop.
+
+## 2k. A member who still names the collective's old IRI (ADR 006 §10, 2026-12-07)
+
+Before: a MoM member on the roster, shown MEMBER by the backoffice, was refused ("org:memberOf missing") because his profile still says `org:memberOf <https://mom-team.pod.mapsofmaking.org/config.ttl#mom-team>` and the pad is configured with `collective.ttl#mom-team`.
+
+1. **MoM (`pad.mapsofmaking.org`):** a listed member whose profile names only the old `config.ttl#mom-team` (that document holds just the `owl:sameAs` note) signs in: the pad opens. The log says `… forwards to …collective.ttl#mom-team; the old IRI counts`.
+2. A member naming the new `collective.ttl#mom-team` still enters as before.
+3. Not listed on the roster, profile naming the old IRI: still refused ("not listed"); the note alone lets no one in.

@@ -14,6 +14,10 @@
  *    the wrong people.
  *
  * When the backoffice's parser changes, carry the change here and update the commit above.
+ *
+ * `forwardingTarget` is copied from the same file at commit bcc7900 (unchanged since 1738312, ADR 006
+ * §10), for the handshake of a member whose profile still names the collective's OLD IRI: the
+ * backoffice's `declaresMembership` accepts `group` or `movedFrom`, and so does the pad (lib/roster.js).
  */
 const {Parser} = require('n3');
 
@@ -94,12 +98,40 @@ const resolveCollective = async (read, url, expected) => {
     if (forwards.length !== 1) throw err;
     const target = forwards[0].object.value;
     if (target.split('#')[0] === docUrl) throw err; // forwards to itself: no loop
-    return parseCollectiveConfig(await read(target.split('#')[0]), target.split('#')[0], target);
+    // movedFrom: members who have not moved yet still name this old IRI (backoffice `Collective.movedFrom`).
+    return {...parseCollectiveConfig(await read(target.split('#')[0]), target.split('#')[0], target),
+      movedFrom: forwards[0].subject.value};
   }
 };
 
+/** Every `org:memberOf` the WebID's profile declares (throws on bad Turtle). */
+const memberOfs = (turtle, profileUrl, webId) =>
+  objectsOf(parse(turtle, profileUrl), webId, NS.org + 'memberOf');
+
 /** True when the WebID's profile says it is `org:memberOf` the group: the person's half of the handshake. */
 const parseMemberOf = (turtle, profileUrl, webId, group) =>
-  objectsOf(parse(turtle, profileUrl), webId, NS.org + 'memberOf').includes(group);
+  memberOfs(turtle, profileUrl, webId).includes(group);
 
-module.exports = {NS, parseCollectiveConfig, parseRoster, resolveCollective, parseMemberOf};
+/**
+ * Where a forwarding note sends a reader, or null when the document is not one. After a move, the
+ * old config.ttl holds only `<config.ttl#name> owl:sameAs <collective.ttl#name>` (ADR 006 §10): no
+ * type, no roster. A document that still declares a collective is never a note, whatever else it
+ * says. With `expected`, only a sameAs FROM that IRI counts; more than one target is not a note.
+ * Copied from solid-backoffice `src/lib/collective.ts` `forwardingTarget`, commit bcc7900.
+ */
+const forwardingTarget = (turtle, docUrl, expected) => {
+  let quads;
+  try {
+    quads = parse(turtle, docUrl);
+  } catch (err) {
+    return null;
+  }
+  const declares = quads.some((q) => q.predicate.value === NS.rdf + 'type' && /Collective$/.test(q.object.value));
+  if (declares) return null;
+  const targets = [...new Set(quads
+      .filter((q) => q.predicate.value === NS.owl + 'sameAs' && (!expected || q.subject.value === expected))
+      .map((q) => q.object.value))];
+  return targets.length === 1 ? targets[0] : null;
+};
+
+module.exports = {NS, parseCollectiveConfig, parseRoster, resolveCollective, memberOfs, parseMemberOf, forwardingTarget};
