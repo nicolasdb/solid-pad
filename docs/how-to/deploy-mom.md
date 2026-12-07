@@ -23,9 +23,9 @@ The step log of the MoM instance. The general steps are `set-up-a-pad.md`; OpenF
 - 2026-12-07. **A member could not choose their provider**: the one member to test has a WebID on pod.nicolasdb.eu, and with no landing every signed-out visitor was sent to pod.mapsofmaking.org (the direct link `/ep_solid_oidc/login?issuer=https://pod.nicolasdb.eu/` worked, nobody would guess it).
 - 2026-12-07. **Landing and MoM skin** (design-system PR 22, vps-infra PR 25). The MoM gateway mounts no static folder, so the landing is served by the pad: mounted at `/static/skins/solid-pad/landing/`, `/signin` rewritten there. Gateway reloaded first, then `.env` got `DESIGN_SYSTEM`, `COMPOSE_FILE`, `LANDING_PATH=/signin` (backup `.env.bak-2026-12-07-163549`) and the container was recreated. Checked: `/` and `/p/…` 303 `/signin`; `/signin` 200 `no-cache`; its CSS, the MoM `skin.css` (paper `#f7f2e7`) and fonts 200; `?issuer=https://pod.nicolasdb.eu/` goes to that provider; `/admin`, `/api`, `/stats` 404; mapsofmaking.org unchanged.
   Etherpad sends `max-age=21600000` on `/static`: the gateway sets `no-cache` on the landing and on `styles/`, or a skin change would not reach a returning browser for months. OpenFab's gateway does not set it yet: a change to the image's default skin may stay cached in browsers there (to check).
+- 2026-12-07. **End to end**: `pod.nicolasdb.eu/nicolas/profile/card#me` signed in through the landing (provider pod.nicolasdb.eu), entered (roster read by the agent), and the save button wrote pad `superMom` (revisions 4 and 9) to `mom-team.pod.mapsofmaking.org/collective/snapshots/pad/`. Before that, the collective's own WebID (`mom-team.pod.mapsofmaking.org/profile/card#me`), remembered by pod.mapsofmaking.org, was refused twice, as it should be (not a member): the same trap as OpenFab on 2026-12-06; the refusal page's "switch account" got out of it.
 
 ## Open
 
-- First real sign-in and first snapshot: roster read and write to `collective/snapshots/pad/` not yet proved here.
 - The landing is English (design-system `pad/landing/instance.json` `lang`).
 - MoM's skin has no `--wall`/`--motif`: the landing is plain paper and ink.
