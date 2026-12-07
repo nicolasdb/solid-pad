@@ -284,10 +284,16 @@ const signInPage = (res, status, message, req) => {
 };
 
 // Back to the landing with nothing left of this attempt: the session and its cookie go.
+// With a landing at a path (LANDING_PATH), go there directly. This went to base_url, i.e. /, before
+// (2026-12-07, pad.mapsofmaking.org, LANDING_PATH=/signin, no landing at / on that gateway): / went to
+// Etherpad, authnFailure sent it on to /signin, and ?switch=1 was lost on the way, so "Changer de
+// compte" signed the refused WebID straight back in. Without a landing path, base_url as before: the
+// OpenFab gateway serves the landing at / to a browser without the cookie.
 const backToLanding = (req, res, query = '') => {
   const done = () => {
+    const landing = landingUrl();
     res.clearCookie(sessionCookie, {path: '/'});
-    res.redirect(303, `${settings.base_url}${query}`);
+    res.redirect(303, landing != null ? `${landing.origin}${landing.pathname}${query}` : `${settings.base_url}${query}`);
   };
   if (req.session && typeof req.session.destroy === 'function') req.session.destroy(done); else done();
 };
@@ -504,9 +510,13 @@ exports.expressCreateServer = (hookName, {app}) => {
     // Clear the cookie too: the gateway serves the landing at / only to a browser without it
     // (deploy/openfab/pad-openfab.caddy); with it left behind, / went back to Etherpad, which sent
     // the person straight to the default provider and, the choice being remembered there, back in.
-    // ?switch=1 (the refusal page's "Changer de compte"): the landing then signs in with
-    // prompt=consent, so the provider asks which WebID instead of reusing the remembered one.
-    backToLanding(req, res, req.query && req.query.switch ? '?switch=1' : '');
+    // ?switch=1: the landing then signs in with prompt=consent, so the provider asks which WebID
+    // instead of reusing the remembered one. Always, not only for the refusal page's "Changer de
+    // compte" (its link still says ?switch=1): a plain "Sign out" left the provider's remembered
+    // choice ("Let this app stay signed in") in place, and signing in again came back as the same
+    // WebID with no choice (2026-12-07: "si je sign-out, je quitte l'app, mais je ne repasse pas
+    // par la sélection de WebID").
+    backToLanding(req, res, '?switch=1');
   });
 };
 

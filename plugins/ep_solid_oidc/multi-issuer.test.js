@@ -46,6 +46,16 @@ const net = async (url, opts = {}) => {
 };
 
 const routes = {};
+const BASE_SETTINGS = {
+  base_url: 'https://pad.example/', issuer: 'https://legit.example/', client_id: 'pad', client_secret: 's3cret', scope: ['openid', 'webid'],
+};
+const loadWith = (extra) => plugin.loadSettings('loadSettings', {settings: {ep_solid_oidc: {...BASE_SETTINGS, ...extra}}});
+// A landing at a path (LANDING_PATH, pad.mapsofmaking.org: /signin) for one test, then the
+// settings every other test expects.
+const withLanding = async (fn) => {
+  await loadWith({landing_path: '/signin'});
+  try { await fn(); } finally { await loadWith({}); }
+};
 const mkRes = () => ({redirected: null, statusCode: 200, body: '', cleared: null, clearCookie(n, o) { this.cleared = [n, o]; },
   status(s) { this.statusCode = s; return this; }, type() { return this; }, set() { return this; },
   send(b) { this.body = b; return this; }, redirect(s, u) { this.statusCode = s; this.redirected = u; }});
@@ -76,9 +86,7 @@ beforeAll(async () => {
   plugin.exportedForTestingOnly.setPublicFetchForTesting(net);
   const quiet = {debug() {}, info() {}, warn() {}, error() {}};
   await plugin.init_ep_solid_oidc('init', {logger: quiet});
-  await plugin.loadSettings('loadSettings', {settings: {ep_solid_oidc: {
-    base_url: 'https://pad.example/', issuer: 'https://legit.example/', client_id: 'pad', client_secret: 's3cret', scope: ['openid', 'webid'],
-  }}});
+  await loadWith({});
   plugin.expressCreateServer('x', {app: {get: (p, h) => { routes[p] = h; }}});
 });
 
@@ -148,11 +156,20 @@ describe('who is signed in, and sign-out', () => {
     plugin.eejsBlock_editbarMenuRight('eejsBlock_editbarMenuRight', anon);
     expect(anon.content).toBe('');
   });
-  it('sign-out ends the session AND clears the cookie, so / shows the landing again', async () => {
+  // 2026-12-07: a plain sign-out landed on / without ?switch; the provider still remembered the
+  // WebID and signing in again came back as the same one, with no choice.
+  it('sign-out ends the session, clears the cookie, and the landing asks which WebID (?switch=1)', async () => {
     const res = {...mkRes(), cleared: null, clearCookie(n, o) { this.cleared = [n, o]; }};
-    await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout', session: {destroy: (cb) => cb()}}, res, () => {});
+    await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout', query: {}, session: {destroy: (cb) => cb()}}, res, () => {});
     expect(res.cleared).toEqual(['express_sid', {path: '/'}]);
-    expect([res.statusCode, res.redirected]).toEqual([303, 'https://pad.example/']);
+    expect([res.statusCode, res.redirected]).toEqual([303, 'https://pad.example/?switch=1']);
+  });
+  it('sign-out with a landing at /signin goes there, with ?switch=1', async () => {
+    await withLanding(async () => {
+      const res = mkRes();
+      await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout', query: {}, session: {destroy: (cb) => cb()}}, res, () => {});
+      expect([res.statusCode, res.redirected, res.cleared && res.cleared[0]]).toEqual([303, 'https://pad.example/signin?switch=1', 'express_sid']);
+    });
   });
 });
 
@@ -185,6 +202,25 @@ describe('ways back to the landing (2026-12-06)', () => {
     const res = mkRes();
     await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout?switch=1', query: {switch: '1'}, session: destroyable()}, res, () => {});
     expect(res.redirected).toBe('https://pad.example/?switch=1');
+  });
+  // 2026-12-07, pad.mapsofmaking.org (LANDING_PATH=/signin, no landing at /): the refusal page's
+  // "Changer de compte" went to /?switch=1, Etherpad sent it on to /signin and the ?switch was
+  // lost, so the refused WebID came straight back in. Straight to the landing now.
+  it('with a landing at /signin, "switch account" goes there with ?switch=1, not through /', async () => {
+    await withLanding(async () => {
+      const res = mkRes();
+      await routes['/ep_solid_oidc/logout']({url: '/ep_solid_oidc/logout?switch=1', query: {switch: '1'}, session: destroyable()}, res, () => {});
+      expect([res.statusCode, res.redirected]).toEqual([303, 'https://pad.example/signin?switch=1']);
+    });
+  });
+  it('with a landing at /signin, Cancel and a stray callback go there too, without switch', async () => {
+    await withLanding(async () => {
+      const session = destroyable({ep_solid_oidc: {callbackChecks: {state: 's', issuer: 'https://other.example/'}}});
+      const cancel = await cb('/ep_solid_oidc/callback?error=access_denied', session);
+      expect([cancel.res.statusCode, cancel.res.redirected, session.destroyed]).toEqual([303, 'https://pad.example/signin', true]);
+      const stray = await cb('/ep_solid_oidc/callback?code=x&state=y', destroyable());
+      expect([stray.res.statusCode, stray.res.redirected]).toEqual([303, 'https://pad.example/signin']);
+    });
   });
 });
 
