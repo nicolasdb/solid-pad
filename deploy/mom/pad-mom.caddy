@@ -1,7 +1,13 @@
 # For mapsofmaking/vps-infra: gateway/sites/mom-pad.caddy there.
 # The container joins the gateway's `proxy` network under the alias `pad-mom` (PAD_NAME=mom).
 # Etherpad authorizes its HTTP API and static files whatever the plugins say: keep them off the internet.
-# No landing yet: the MoM gateway mounts no static folder (deploy/openfab/pad-openfab.caddy shows the landing).
+# The landing (2026-12-07): /signin is rewritten to /static/skins/solid-pad/landing/index.html, served by the
+# pad itself (Etherpad serves /static/** to everyone), mounted from mapsofmaking/design-system pad/. The MoM
+# gateway mounts no static folder and needs none: a change here is a `caddy reload`. Deploy this BEFORE
+# LANDING_PATH=/signin, or /signin reaches Etherpad, which falls back to the default provider.
+# Etherpad sends max-age ~250 days on /static: everything under the skin (landing, index.css, pad.css,
+# map.css, styles/) gets no-cache, since the @imported files carry no ?v=
+# (`>` defers the header, so it replaces Etherpad's instead of adding a second).
 pad.mapsofmaking.org {
 	header {
 		X-Content-Type-Options "nosniff"
@@ -11,6 +17,9 @@ pad.mapsofmaking.org {
 	route {
 		@blocked path /api /api/* /admin /admin/* /oidc /oidc/* /stats /stats*
 		respond @blocked "Not found" 404
+		rewrite /signin /static/skins/solid-pad/landing/index.html
+		@fresh path /static/skins/solid-pad/*
+		header @fresh >Cache-Control "no-cache"
 		reverse_proxy pad-mom:9001
 	}
 }

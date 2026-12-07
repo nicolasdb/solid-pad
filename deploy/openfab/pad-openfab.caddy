@@ -36,6 +36,11 @@ pad.openfab.be {
 			root * /srv/www/pad.openfab.be
 			file_server
 		}
+		# Etherpad answers /static/** with max-age=21600000 (~250 days); the skin's index.css and pad.css
+		# carry ?v=, but the files they @import (styles/skin.css, map.css) do not, so a new skin would not
+		# reach a returning browser for months. `>` defers the header: it replaces Etherpad's (2026-12-07).
+		@fresh path /static/skins/solid-pad/*
+		header @fresh >Cache-Control "no-cache"
 		reverse_proxy pad-openfab:9001
 	}
 }
