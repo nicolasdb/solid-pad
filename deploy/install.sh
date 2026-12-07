@@ -25,7 +25,9 @@ docker network inspect "$net" >/dev/null 2>&1 || { echo "docker network '$net' n
 if grep -q '^PAD_NAME=' "$dir/.env"; then sed -i "s|^PAD_NAME=.*|PAD_NAME=$name|" "$dir/.env"; else echo "PAD_NAME=$name" >> "$dir/.env"; fi
 if grep -q '^PAD_TAG=' "$dir/.env"; then sed -i "s|^PAD_TAG=.*|PAD_TAG=$tag|" "$dir/.env"; else echo "PAD_TAG=$tag" >> "$dir/.env"; fi
 
-empty=$(grep -E '^(PUBLIC_URL|OIDC_ISSUER|OIDC_CLIENT_ID|OIDC_CLIENT_SECRET|COLLECTIVE_URL|AGENT_CLIENT_ID|AGENT_CLIENT_SECRET|ADMIN_PASSWORD)=' "$dir/.env" | sed -n 's/^\([A-Z_]*\)=$/\1/p' | tr '\n' ' ')
+# OIDC_CLIENT_ID/SECRET are not required: optional since multi-issuer (PR 13), the pad is then a
+# public client named by its Client ID Document. render-settings.js has the same list.
+empty=$(grep -E '^(PUBLIC_URL|OIDC_ISSUER|COLLECTIVE_URL|AGENT_CLIENT_ID|AGENT_CLIENT_SECRET|ADMIN_PASSWORD)=' "$dir/.env" | sed -n 's/^\([A-Z_]*\)=$/\1/p' | tr '\n' ' ')
 if [ -n "$empty" ]; then echo "not started: still empty in $dir/.env: $empty"; exit 0; fi
 cd "$dir"
 docker compose pull
