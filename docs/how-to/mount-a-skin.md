@@ -13,10 +13,12 @@ On the server, as for the home app and the backoffice: in the instance's `.env`
 
 ```
 DESIGN_SYSTEM=/srv/mom-design-system
-COMPOSE_FILE=docker-compose.yml:/srv/mom-design-system/pad/compose.override.yml
+COMPOSE_FILE=compose.yml:/srv/mom-design-system/pad/compose.override.yml
 ```
 
 then `git pull` in the design-system checkout and `docker compose up -d --force-recreate`. The override is `pad/compose.override.yml` in mapsofmaking/design-system.
+
+The same override can mount a **landing** at `/opt/etherpad-lite/src/static/skins/solid-pad/landing/`: Etherpad serves `/static/**` to everyone, so the gateway only rewrites `/signin` to `/static/skins/solid-pad/landing/index.html` and needs no static folder of its own (MoM, 2026-12-07: `deploy/mom/pad-mom.caddy`). Its stylesheet links must be absolute: the page is served at `/signin`.
 
 ## Check before you mount
 
