@@ -1,0 +1,16 @@
+# For mapsofmaking/vps-infra: gateway/sites/mom-pad.caddy there.
+# The container joins the gateway's `proxy` network under the alias `pad-mom` (PAD_NAME=mom).
+# Etherpad authorizes its HTTP API and static files whatever the plugins say: keep them off the internet.
+# No landing yet: the MoM gateway mounts no static folder (deploy/openfab/pad-openfab.caddy shows the landing).
+pad.mapsofmaking.org {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Strict-Transport-Security "max-age=31536000"
+	}
+	route {
+		@blocked path /api /api/* /admin /admin/* /oidc /oidc/* /stats /stats*
+		respond @blocked "Not found" 404
+		reverse_proxy pad-mom:9001
+	}
+}

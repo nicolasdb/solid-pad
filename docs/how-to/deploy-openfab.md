@@ -95,11 +95,13 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-06. **PR 16**: the signed-in WebID and "Se déconnecter" in the pad's toolbar and on its home page (nothing said which account was in use). **PR 17**: ways back to the landing (Cancel at the provider, the refusal page and sign-out all drop the session and its cookie, then go to `/`), and authorship keyed on the WebID, not the browser (same author on every device). Deployed `sha-4f443d338f629c21242afd4e769d4a4ec8edb0d5`.
 - 2026-12-06. **PR 18, gateway only**: after sign-in the callback sends the person to `/`, now with the cookie, but the browser showed the landing from its cache until a manual refresh. `sites/pad.caddy` now sends `Cache-Control: no-cache` and `Vary: Cookie` with the landing. No new image.
 - 2026-12-07. Checked: pad on `sha-4f443d3…` (healthy), the gateway site has PR 18's headers, 906 MiB available.
+- 2026-12-07. **PR 20, signed-out visitors to the landing**: gateway `sites/pad.caddy` gains `/signin` (validated with the running Caddy, `caddy reload`; backup `/srv/gateway/pad.caddy.bak-2026-12-07`), then the image `sha-7a03c23aa6bc4a12a3fb4a8a6988ac7667b7c0c3` with `LANDING_PATH=/signin` (`.env` backup `.env.bak-2026-12-07-landing`). Checked with curl: `/p/test` and `/` with an unknown session cookie → 303 `/signin`, which serves the landing; the redirect sets a new session cookie that keeps the page asked for. Nicolas: a pad link from a saved snapshot opens the pad when signed in.
 
 ## Open points
 
 - ~~**Who am I, and sign out, inside the pad.**~~ The WebID and "Se déconnecter" in the toolbar and on the home page; sign-out clears the cookie (PR "account chip").
-- **A stale session cookie skips the landing**: someone whose pad session expired but whose cookie remains is sent to the default provider's sign-in, not to the landing's provider field. Same for a sign-in abandoned at the provider, and a shared `/p/…` link with no session. **Fix ready (2026-12-07):** `LANDING_PATH=/signin`. Order: image with the fix, then the gateway site with `/signin` (`caddy reload`), then `LANDING_PATH=/signin` in `.env` and `docker compose up -d`.
+- ~~**A stale session cookie skips the landing.**~~ Settled by PR 20 (2026-12-07, below).
+- **Switch WebID after sign-out.** "Se déconnecter" drops the pad's session, but the provider remembers the WebID chosen last ("Let this app stay signed in"): signing in again comes back as the same WebID, with no choice. Only the refusal page's "Changer de compte" (`?switch=1`, `prompt=consent`) asks again. A way to switch from a signed-in pad is still missing.
 
 
 

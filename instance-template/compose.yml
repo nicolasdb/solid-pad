@@ -5,6 +5,8 @@ services:
   pad:
     image: ghcr.io/nicolasdb/solid-pad:${PAD_TAG:?set PAD_TAG in .env, e.g. sha-<commit>}
     restart: unless-stopped
+    # A ceiling (the MoM VPS limits every container): ~230 MiB in use on OpenFab, 2026-12-05.
+    mem_limit: ${PAD_MEM_LIMIT:-512m}
     env_file: .env
     environment:
       # Set by the image's skin: the default look. A vertical's skin is mounted by the override.
