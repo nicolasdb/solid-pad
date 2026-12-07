@@ -11,7 +11,7 @@ The first instance. Every step is kept here with what it found, so that once it 
 | Gateway | Caddy, repo `openfab-lab/syntonie-gateway`, one file per site in `caddy/sites/`, deployed by hand to `/srv/gateway` | |
 | Gateway network | `gateway` (not `proxy`) → `PAD_NETWORK=gateway` | `docker network ls` |
 | Upstream name | `pad-openfab:9001` (alias from `PAD_NAME`) | |
-| OIDC issuer | `https://pod.syntonie.be/` | `solid:oidcIssuer` in `https://id.openfab.be/profile/card` |
+| Default OIDC issuer (a sign-in that names no provider; any Solid provider is accepted since PR 13) | `https://pod.syntonie.be/` | `solid:oidcIssuer` in `https://id.openfab.be/profile/card` |
 | Collective | `https://openfab.pod.syntonie.be/collective.ttl#openfab` | public, `sc:roster <collective/members.ttl>` |
 | Collective's WebID | `https://id.openfab.be/profile/card#me` (signs in at the issuer; `pim:storage` the pod) | the consent screen offers only this one |
 | What a member's `org:memberOf` must name | the collective IRI above (`collective.ttl#openfab`), not the WebID | `parseMemberOf` compares with the `sc:Collective` of `COLLECTIVE_URL` |
@@ -25,7 +25,7 @@ An app like the pad holds two different things, and neither is the other:
 
 | `.env` | What it is | Where it comes from | What it can do |
 |---|---|---|---|
-| `OIDC_CLIENT_ID` / `SECRET` | The **app** registered at the provider, so it may ask "who is signing in" | `deploy/register-oidc.sh` (dynamic registration at `<issuer>/.oidc/reg`), bound to the app's callback URL | Nothing on any pod. A new domain needs a new registration |
+| `OIDC_CLIENT_ID` / `SECRET` | The **app** registered at the provider, so it may ask "who is signing in" | `deploy/register-oidc.sh` (dynamic registration at `<issuer>/.oidc/reg`), bound to the app's callback URL | Nothing on any pod. A new domain needs a new registration. **Optional since PR 13:** without it the pad is a public client named by its Client ID Document (`/ep_solid_oidc/client.jsonld`) at every provider |
 | `AGENT_CLIENT_ID` / `SECRET` | An **app token** (CSS client credentials) for the collective's agent's WebID | CSS account page `<issuer>/.account/` → App tokens → Create a token, WebID = the agent's | Exactly what WAC grants that WebID (the backoffice grants) |
 
 The backoffice's "generate a connector" mints the same kind of app token for the same WebID, but the MCP connector keeps the id and secret and hands out an MCP URL: a server app cannot use that. So one agent WebID holds several tokens (connector, pad, …), each revocable alone; the rights are the WebID's, the same for all. Deleting a token does not end an access token already issued (short-lived).
@@ -92,6 +92,9 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-06. **Landing** (nicolasdb/solid-ui `examples/openfab-pad`, skin `kit`, built with `scripts/build.mjs`, stylesheet links made absolute under `/_landing/`): copied to `/srv/www/pad.openfab.be/_landing/`, gateway `sites/pad.caddy` replaced (old one kept as `/srv/gateway/pad.caddy.bak-2026-12-06`), validated on a copy with the running image, then `caddy reload`. `/` without the `express_sid` cookie serves the landing; with it, Etherpad as before. Checked: landing 200, its CSS and fonts 200, `/api` 404, `/p/…` to sign-in, the other sites on the gateway unchanged.
   To update it: rebuild in solid-ui, replace `/srv/www/pad.openfab.be/_landing/` (no reload needed).
 - 2026-12-06 16:20. **Temporary state ended:** `OIDC_ISSUER` back to `https://pod.syntonie.be/` with its registered client; the `pod.nicolasdb.eu` lines kept as `#NICOLASDB` (backup `.env.bak-2026-12-06-nicolasdb-issuer`). Members on `pod.nicolasdb.eu` sign in through the landing's provider field (Client ID Document).
+- 2026-12-06. **PR 16**: the signed-in WebID and "Se déconnecter" in the pad's toolbar and on its home page (nothing said which account was in use). **PR 17**: ways back to the landing (Cancel at the provider, the refusal page and sign-out all drop the session and its cookie, then go to `/`), and authorship keyed on the WebID, not the browser (same author on every device). Deployed `sha-4f443d338f629c21242afd4e769d4a4ec8edb0d5`.
+- 2026-12-06. **PR 18, gateway only**: after sign-in the callback sends the person to `/`, now with the cookie, but the browser showed the landing from its cache until a manual refresh. `sites/pad.caddy` now sends `Cache-Control: no-cache` and `Vary: Cookie` with the landing. No new image.
+- 2026-12-07. Checked: pad on `sha-4f443d3…` (healthy), the gateway site has PR 18's headers, 906 MiB available.
 
 ## Open points
 
@@ -99,9 +102,8 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - **A stale session cookie skips the landing**: someone whose pad session expired but whose cookie remains is sent to the default provider's sign-in, not to the landing's provider field.
 
 
-- **Members on other providers cannot sign in (blocker for the real collective).** The one member today, Nicolas (`pod.nicolasdb.eu`, issuer `https://pod.nicolasdb.eu/`), says `org:memberOf` OpenFab but is sent to `pod.syntonie.be`'s login. Test with a person on `pod.syntonie.be`; several issuers is the next slice (a design change).
 
-- **One issuer.** Only WebIDs that sign in at `pod.syntonie.be` can enter (`docs/explanation/threat-model.md`). A member whose WebID is on another provider cannot, for now.
+- ~~**One issuer.**~~ Settled by PR 13 (2026-12-06): any Solid provider, the WebID's profile naming the one that signed (`docs/explanation/threat-model.md`). Members on `pod.nicolasdb.eu` sign in through the landing's provider field.
 - **Memory.** About 1.1 GiB free on the VPS before the pad; watch `docker stats` after the start.
 - ~~**Snapshot folder.**~~ Settled 2026-12-05: the grant on `snapshots/` is inherited and the agent's first save creates `pad/`.
 - **Credentials in pads.** A pad's text lands in its history and, on save, on the collective's pod. Say so to members: no passwords in pads.
