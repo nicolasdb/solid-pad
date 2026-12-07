@@ -7,12 +7,21 @@
 # (express_sid): its sign-in form goes to /ep_solid_oidc/login?issuer=…. With the cookie, / goes to
 # Etherpad as before (a member signed in lands on the pad's home). `route` keeps the order as written
 # (handle/respond would otherwise be sorted by Caddy).
+#
+# /signin (2026-12-07): the same landing, whatever the cookie. Etherpad sends a signed-out visitor
+# there (LANDING_PATH=/signin in the pad's .env) instead of to the default provider: an expired
+# session whose cookie remains, a sign-in abandoned at the provider, a shared /p/… link. Deploy this
+# site BEFORE setting LANDING_PATH: without it /signin reaches Etherpad, which then falls back to the
+# default provider (it never redirects the landing path to itself).
 pad.openfab.be {
 	import security
 	import logs
 	route {
 		@blocked path /api /api/* /admin /admin/* /oidc /oidc/* /stats /stats*
 		respond @blocked "Not found" 404
+		@signin path /signin
+		header @signin Cache-Control "no-cache"
+		rewrite @signin /_landing/index.html
 		@front {
 			path /
 			not header Cookie *express_sid=*

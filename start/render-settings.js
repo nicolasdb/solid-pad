@@ -40,6 +40,11 @@ const renderSettings = (rawEnv) => {
   if (share && !(env.COLLECTIVE_OWNER_WEBIDS || '').trim()) {
     throw new Error('COLLECTIVE_OWNER_WEBIDS is required (the humans who keep Control of the snapshot folder) when SHARE_WITH_MEMBERS=true');
   }
+  // The landing (a static page the gateway serves at this path, deploy/openfab/pad-openfab.caddy):
+  // where a signed-out visitor is sent instead of the default provider. A path on the pad's origin.
+  if (env.LANDING_PATH && !/^\/(?![\/\\])/.test(env.LANDING_PATH)) {
+    throw new Error('LANDING_PATH must be a path on the pad (starting with one "/"), e.g. /signin');
+  }
   const num = (k, d) => (env[k] ? Number(env[k]) : d);
   return {
     title: env.PAD_TITLE || 'Pad',
@@ -78,6 +83,7 @@ const renderSettings = (rawEnv) => {
       client_name: env.PAD_TITLE || 'Pad',
       base_url: env.PUBLIC_URL,
       scope: ['openid', 'webid'],
+      ...(env.LANDING_PATH ? {landing_path: env.LANDING_PATH} : {}),
     },
     ep_solid_snapshot: {
       config_url: env.COLLECTIVE_URL,

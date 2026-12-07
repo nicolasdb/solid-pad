@@ -69,3 +69,11 @@ Run log: _(date, version, who, what failed)_
 4. Write in a pad from two browsers (or after clearing cookies): one author, named from your profile (`foaf:name`), or the short WebID.
 5. Home page: the WebID and "Sign out" sit left of Etherpad's settings gear, not on it.
 
+## 2j. Signed out, sent to the landing (LANDING_PATH, 2026-12-07)
+
+Each case used to go straight to the default provider's sign-in. Expect the landing (at `/signin`), its provider field, then the page asked for after sign-in.
+
+1. **Expired session, cookie left:** signed in, change the value of the `express_sid` cookie in the browser's dev tools (the pad no longer knows that session, as after expiry), then reload `/`: the landing, not the provider.
+2. **Abandoned sign-in:** landing, a provider, then the browser's Back button (not Cancel), then `/`: the landing again.
+3. **Shared link, no session:** a private window, `https://pad.openfab.be/p/<name>`: the landing; sign in at `pod.nicolasdb.eu`: the pad `<name>` opens (not the home page).
+4. **Gateway without /signin** (only if testing an instance before its site is updated): `/signin` reaches Etherpad, which sends you to the default provider once, no redirect loop.

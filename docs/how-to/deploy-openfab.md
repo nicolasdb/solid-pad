@@ -99,7 +99,7 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 ## Open points
 
 - ~~**Who am I, and sign out, inside the pad.**~~ The WebID and "Se déconnecter" in the toolbar and on the home page; sign-out clears the cookie (PR "account chip").
-- **A stale session cookie skips the landing**: someone whose pad session expired but whose cookie remains is sent to the default provider's sign-in, not to the landing's provider field.
+- **A stale session cookie skips the landing**: someone whose pad session expired but whose cookie remains is sent to the default provider's sign-in, not to the landing's provider field. Same for a sign-in abandoned at the provider, and a shared `/p/…` link with no session. **Fix ready (2026-12-07):** `LANDING_PATH=/signin`. Order: image with the fix, then the gateway site with `/signin` (`caddy reload`), then `LANDING_PATH=/signin` in `.env` and `docker compose up -d`.
 
 
 
