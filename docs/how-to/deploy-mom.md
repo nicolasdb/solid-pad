@@ -10,6 +10,7 @@ The step log of the MoM instance. The general steps are `set-up-a-pad.md`; OpenF
 | Default issuer | `https://pod.mapsofmaking.org/`, Client ID Document (no registered client); any Solid provider signs in |
 | Agent | mom-team's `intra-agent`, app token on pod.mapsofmaking.org, backoffice grant "edit" on `collective/snapshots/` |
 | Skin and landing | mapsofmaking/design-system `pad/` (`compose.override.yml`, `landing/`), checkout `/srv/mom-design-system` |
+| Current image tag | `sha-f85c033b7a21e2d2a71c8f794f304edaea7e6bf4` (since 2026-12-07), `PAD_TAG` in `.env` |
 
 ## Update
 
@@ -24,6 +25,7 @@ The step log of the MoM instance. The general steps are `set-up-a-pad.md`; OpenF
 - 2026-12-07. **Landing and MoM skin** (design-system PR 22, vps-infra PR 25). The MoM gateway mounts no static folder, so the landing is served by the pad: mounted at `/static/skins/solid-pad/landing/`, `/signin` rewritten there. Gateway reloaded first, then `.env` got `DESIGN_SYSTEM`, `COMPOSE_FILE`, `LANDING_PATH=/signin` (backup `.env.bak-2026-12-07-163549`) and the container was recreated. Checked: `/` and `/p/…` 303 `/signin`; `/signin` 200 `no-cache`; its CSS, the MoM `skin.css` (paper `#f7f2e7`) and fonts 200; `?issuer=https://pod.nicolasdb.eu/` goes to that provider; `/admin`, `/api`, `/stats` 404; mapsofmaking.org unchanged.
   Etherpad sends `max-age=21600000` on `/static`: the gateway sets `no-cache` on the whole skin, `/static/skins/solid-pad/*` (landing, `index.css`, `pad.css`, `map.css`, `styles/`; widened 2026-12-07, vps-infra PR 26), or a skin change would not reach a returning browser for months. OpenFab's gateway sets the same since 2026-12-07 (syntonie-gateway PR 10).
 - 2026-12-07. **End to end**: `pod.nicolasdb.eu/nicolas/profile/card#me` signed in through the landing (provider pod.nicolasdb.eu), entered (roster read by the agent), and the save button wrote pad `superMom` (revisions 4 and 9) to `mom-team.pod.mapsofmaking.org/collective/snapshots/pad/`. Before that, the collective's own WebID (`mom-team.pod.mapsofmaking.org/profile/card#me`), remembered by pod.mapsofmaking.org, was refused twice, as it should be (not a member): the same trap as OpenFab on 2026-12-06. Getting out took choosing pod.nicolasdb.eu on the landing: the refusal page's "switch account" went to `/?switch=1`, which Etherpad sent on to `/signin` without the `?switch`, so the provider was not asked to show its WebID choice (fix: solid-pad PR "sign-out to the WebID choice").
+- 2026-12-07. **That fix deployed** (PR 23, with PR 22): both pads moved to `sha-f85c033b7a21e2d2a71c8f794f304edaea7e6bf4`. Checked: sign-out ends on `/signin?switch=1`, and the provider asks which WebID.
 
 ## Open
 

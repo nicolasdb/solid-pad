@@ -23,7 +23,7 @@ In Etherpad's database, **unencrypted**. Whoever can read the server's disk or a
 
 ## The agent
 
-The agent's credentials act as that WebID. It can read `collective/members.ttl` and `collective.ttl`, and write only `<pod>/collective/snapshots/pad/` (one write target, refused in code for any other URL, tested against `..`, encoded dots, other hosts and absolute URLs). It holds Control on `pads/` so it can keep that folder's `.acl` in step with the roster; a human owner always keeps Control too, and the agent refuses to rewrite an `.acl` that holds anything it did not write. It never writes to a member's pod.
+The agent's credentials act as that WebID. It can read `collective/members.ttl` and `collective.ttl`, and write only `<pod>/collective/snapshots/pad/` (one write target, refused in code for any other URL, tested against `..`, encoded dots, other hosts and absolute URLs). It holds Control on that snapshot folder so it can keep the folder's `.acl` in step with the roster; a human owner always keeps Control too, and the agent refuses to rewrite an `.acl` that holds anything it did not write. It never writes to a member's pod.
 
 ## Sharing
 
