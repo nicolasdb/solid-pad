@@ -80,3 +80,14 @@ Each case used to go straight to the default provider's sign-in. Expect the land
 2. **Abandoned sign-in:** landing, a provider, then the browser's Back button (not Cancel), then `/`: the landing again.
 3. **Shared link, no session:** a private window, `https://pad.openfab.be/p/<name>`: the landing; sign in at `pod.nicolasdb.eu`: the pad `<name>` opens (not the home page).
 4. **Gateway without /signin** (only if testing an instance before its site is updated): `/signin` reaches Etherpad, which sends you to the default provider once, no redirect loop.
+
+## 2l. The WebID you typed is ticked at the provider (login_hint, 2026-12-09)
+
+Needs an account with two WebIDs on a provider running solid-css-overlay 7.3.0-13 or later
+(pod.nicolasdb.eu, pod.mapsofmaking.org, pod.syntonie.be).
+
+1. On the landing, type your **second** WebID (the one you did not use last) and sign in.
+2. Expected: the provider's consent page shows that WebID already ticked. One click, and the pad
+   shows it in the toolbar.
+3. Type a provider address instead (no WebID): the consent page ticks the WebID chosen last, as
+   before. Nothing else changes.

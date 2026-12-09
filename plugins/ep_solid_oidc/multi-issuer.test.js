@@ -123,6 +123,25 @@ describe('multi-issuer sign-in against fake providers', () => {
     expect(await go({prompt: 'none'})).toBeNull();
     expect(await go({})).toBeNull();
   });
+  it('passes the WebID asked for as login_hint (solid-kit ADR 016), never anything else', async () => {
+    const hint = async (query) => {
+      const res = mkRes();
+      await routes['/ep_solid_oidc/login']({query, session: {}, url: '/x'}, res, () => {});
+      return new URL(res.redirected).searchParams.get('login_hint');
+    };
+    // A typed WebID is its own hint; the provider it names gets the request.
+    expect(await hint({issuer: ALICE})).toBe(ALICE);
+    // An explicit hint wins (a remembered account on the landing).
+    expect(await hint({issuer: 'other.example', login_hint: ALICE})).toBe(ALICE);
+    // A provider address is no WebID: no hint.
+    expect(await hint({issuer: 'other.example'})).toBeNull();
+    expect(await hint({})).toBeNull();
+    // Not an http(s) URL, credentials in it, too long, or not a string: dropped, sign-in goes on.
+    expect(await hint({issuer: 'other.example', login_hint: 'javascript:alert(1)'})).toBeNull();
+    expect(await hint({issuer: 'other.example', login_hint: 'https://u:p@alice.example/#me'})).toBeNull();
+    expect(await hint({issuer: 'other.example', login_hint: `https://alice.example/${'a'.repeat(600)}#me`})).toBeNull();
+    expect(await hint({issuer: 'other.example', login_hint: [ALICE, ALICE]})).toBeNull();
+  });
   it('refuses a provider the profile does not name, and stores nothing', async () => {
     const session = await start(null, 'https://legit.example/');
     const {res} = await callback(session);

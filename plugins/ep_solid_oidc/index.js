@@ -468,6 +468,7 @@ exports.expressCreateServer = (hookName, {app}) => {
       } finally {
         resolving -= req.query.issuer ? 1 : 0;
       }
+      const loginHint = issuerLib.loginHintFor(req.query.login_hint, req.query.issuer);
       const code_verifier = oidc.randomPKCECodeVerifier(); // RFC7636
       const code_challenge = await oidc.calculatePKCECodeChallenge(code_verifier);
       const nonce = oidc.randomNonce();
@@ -483,6 +484,10 @@ exports.expressCreateServer = (hookName, {app}) => {
         // The refusal page's "switch account" asks the provider to show its WebID choice again:
         // CSS remembers the last choice ("Let this app stay signed in") and would reuse it.
         ...(['consent', 'login'].includes(req.query.prompt) ? {prompt: req.query.prompt} : {}),
+        // The WebID asked for, so the provider's consent page ticks it rather than the one chosen
+        // last (lib/issuer.js loginHintFor; solid-kit ADR 016). Before 2026-12-09 a member who
+        // typed their second WebID was shown the first one ticked and had to notice.
+        ...(loginHint ? {login_hint: loginHint} : {}),
       });
       res.redirect(303, url.toString());
     } catch (err) {
