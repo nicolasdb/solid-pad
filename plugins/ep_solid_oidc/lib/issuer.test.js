@@ -162,6 +162,16 @@ describe('resolveIssuer: from what was typed to a provider', () => {
   });
 });
 
+describe('loginHintFor: the WebID asked for, or nothing', () => {
+  it('takes ?login_hint= when it is an http(s) URL, else a typed WebID', () => {
+    expect(t.loginHintFor('https://a.example/profile/card#me', 'other.example')).toBe('https://a.example/profile/card#me');
+    expect(t.loginHintFor(undefined, 'a.example/profile/card#me')).toBe('https://a.example/profile/card#me');
+    expect(t.loginHintFor(undefined, 'https://pod.example/')).toBeNull();
+    expect(t.loginHintFor('ftp://a.example/#me', undefined)).toBeNull();
+    expect(t.loginHintFor('', '')).toBeNull();
+  });
+});
+
 describe('clientDocument: the pad as a public Solid-OIDC client', () => {
   it('names itself by the URL it is served at, PKCE and no secret', () => {
     const d = t.clientDocument({clientId: 'https://pad.example/ep_solid_oidc/client.jsonld', callbackUrl: 'https://pad.example/ep_solid_oidc/callback', baseUrl: 'https://pad.example/', name: 'Pad'});

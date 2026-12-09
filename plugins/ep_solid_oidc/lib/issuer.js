@@ -215,6 +215,29 @@ const resolveIssuer = async (input, {discover, fetchFn}) => {
   }
 };
 
+/**
+ * The login_hint to send the provider (OpenID Connect Core 3.1.2.1): the WebID the person asked
+ * for. A provider running solid-css-overlay 7.3.0-13 or later ticks it on its consent page in
+ * place of the WebID chosen last (solid-kit ADR 016); others ignore it. It is a hint only: it
+ * grants nothing, and the callback still checks whoever comes back (assertIssuerListed).
+ * From ?login_hint= when it is an http(s) URL without credentials, else from what was typed when
+ * that is a WebID (it has a '#', as in resolveIssuer). Anything else: no hint.
+ */
+const MAX_HINT_LENGTH = 512;
+const loginHintFor = (hint, typed) => {
+  const asUrl = (s) => {
+    if (typeof s !== 'string' || !s.trim() || s.length > MAX_HINT_LENGTH) return null;
+    try {
+      const url = normalizeInput(s);
+      return url.username || url.password ? null : url;
+    } catch (e) { return null; }
+  };
+  const given = asUrl(hint);
+  if (given) return given.href;
+  const webId = asUrl(typed);
+  return webId && webId.hash ? webId.href : null;
+};
+
 /** The gate (door 1 above): deny unless the WebID's own profile names the issuer that signed. */
 const assertIssuerListed = async (webId, issuer, fetchFn) => {
   const {issuers, name} = await readProfile(webId, fetchFn);
@@ -241,5 +264,5 @@ const clientDocument = ({clientId, callbackUrl, baseUrl, name}) => ({
 module.exports = {
   parseName, readProfile,
   SignInError, normalizeInput, sameIssuer, isPrivateAddress, safeLookup, makeGuard, guardedFetch, readCapped,
-  parseOidcIssuers, readIssuers, resolveIssuer, assertIssuerListed, clientDocument,
+  parseOidcIssuers, readIssuers, resolveIssuer, assertIssuerListed, clientDocument, loginHintFor,
 };
