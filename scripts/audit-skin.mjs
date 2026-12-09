@@ -3,7 +3,7 @@
  * Skin audit: contrast and slot completeness of a solid-kit skin, and the skin's own slot
  * --border-control (WCAG 1.4.11).
  *
- * COPIED, NOT PACKAGED (solid-kit ADR 004) from mapsofmaking/mom-home `scripts/audit.mjs` (the
+ * COPIED, NOT PACKAGED (solid-kit ADR 004; ADR 015 keeps the audit copied) from mapsofmaking/mom-home `scripts/audit.mjs` (the
  * `--skin` path; kit commit f880797): parsing, colour maths, `auditTokens`. Keep the two in step.
  * No dependencies: it reads the CSS as text, so it cannot drift from what ships.
  *

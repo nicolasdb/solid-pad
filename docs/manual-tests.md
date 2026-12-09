@@ -29,7 +29,7 @@ Run with `<pad>/ep_solid_oidc/login?issuer=<what a person types>` (the landing's
 
 ## Removal during a session
 
-9. A member has the pad open. The collective removes them from `collective/members.ttl`. Within about a minute their next keystroke is not saved and the tab shows disconnected. Reloading shows Forbidden. At the next ACL sync (about a minute) they can no longer read `pads/<pad>.md`.
+9. A member has the pad open. The collective removes them from `collective/members.ttl`. Within about a minute their next keystroke is not saved and the tab shows disconnected. Reloading shows Forbidden. At the next ACL sync (about a minute) they can no longer read `collective/snapshots/pad/<pad>.md`.
 
 ## Gateway
 

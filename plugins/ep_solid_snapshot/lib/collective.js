@@ -4,7 +4,8 @@
  * (solid-kit ADR 006 §10: `<pod>/collective.ttl#<name>` is the description, `collective/members.ttl`
  * the roster. The old `config.ttl` is only a forwarding note, `owl:sameAs`, and is never required.)
  *
- * COPIED, NOT PACKAGED (solid-kit ADR 004) from solid-backoffice `src/lib/collective.ts`
+ * COPIED, NOT PACKAGED (solid-kit ADR 004, superseded by ADR 015: protocol code belongs in
+ * solid-kit-core, which does not hold this yet) from solid-backoffice `src/lib/collective.ts`
  * (`parseCollectiveConfig`, `parseRoster`), commit 3147a0c, cut down to what a pad needs: the
  * group IRI, the roster address and the name. The rules that matter are kept:
  *
