@@ -20,11 +20,17 @@ const shortWebId = (webId) => {
   }
 };
 
-/** The chip: the short WebID (full one on hover and for screen readers) and "Sign out". */
-const accountHtml = ({webId, logoutUrl, tag = 'li', place = 'pad'}) => `<${tag} class="solid-account solid-account--${place}">\
+/**
+ * The chip: the short WebID (full one on hover and for screen readers) and "Sign out".
+ * data-webid and data-name, and the script, are for remembered accounts (lib/accounts.js, slice 2,
+ * 2026-12-10): the script stores this WebID in the browser so the landing can offer it next time.
+ */
+const accountHtml = ({webId, name = '', logoutUrl, scriptUrl, tag = 'li', place = 'pad'}) => `<${tag} class="solid-account solid-account--${place}" \
+data-webid="${esc(webId)}" data-name="${esc(String(name || '').slice(0, 120))}">\
 <span class="solid-account-label" data-l10n-id="ep_solid_oidc.signedInAs">Signed in as</span> \
 <span class="solid-account-id" title="${esc(webId)}">${esc(shortWebId(webId))}</span> \
-<a class="solid-account-out" href="${esc(logoutUrl)}" data-l10n-id="ep_solid_oidc.signOut">Sign out</a></${tag}>`;
+<a class="solid-account-out" href="${esc(logoutUrl)}" data-l10n-id="ep_solid_oidc.signOut">Sign out</a>\
+${scriptUrl ? `<script src="${esc(scriptUrl)}" defer></script>` : ''}</${tag}>`;
 
 // Colibris's own variables where they exist (the skin maps its slots onto them), plain otherwise.
 const ACCOUNT_CSS = `<style>

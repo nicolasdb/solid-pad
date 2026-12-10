@@ -91,3 +91,19 @@ Needs an account with two WebIDs on a provider running solid-css-overlay 7.3.0-1
    shows it in the toolbar.
 3. Type a provider address instead (no WebID): the consent page ticks the WebID chosen last, as
    before. Nothing else changes.
+
+## 2m. Remembered accounts on the landing (slice 2, 2026-12-10)
+
+Needs the landing with `<div id="pad-accounts"></div>` and `/ep_solid_oidc/accounts.js` (solid-ui
+landing on OpenFab, design-system `pad/` landing on MoM), and an account with two WebIDs, A and B,
+on the same provider (overlay 7.3.0-13 or later, for login_hint).
+
+1. Sign in as A, open a pad, sign out. The landing lists A (name and short WebID) under a short
+   heading, above the provider field.
+2. Sign in as B through the provider field (type B's WebID): the consent page shows B ticked. Sign
+   out: the landing lists B first, then A.
+3. Click A in the list: the provider shows its consent page (never a silent sign-in as B) with A
+   ticked. One click, the toolbar shows A.
+4. The × next to an entry removes it at once; reload: still gone.
+5. A private window: the landing shows no list (and no empty heading).
+6. Words follow the landing's language (fr/en/nl).

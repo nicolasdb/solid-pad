@@ -91,6 +91,8 @@ const validSettings = new Ajv().compile({
 });
 
 const ep = (endpoint) => `/ep_solid_oidc/${endpoint}`;
+// The remembered-accounts browser script, read once (lib/accounts.js; served at ep('accounts.js')).
+const ACCOUNTS_JS = fs.readFileSync(require('path').join(__dirname, 'lib', 'accounts.js'), 'utf8');
 // Etherpad's session cookie (`${settings.cookie.prefix}express_sid`), cleared on sign-out.
 let sessionCookie = 'express_sid';
 const endpointUrl = (endpoint) => new URL(ep(endpoint).substr(1), settings.base_url).toString();
@@ -506,6 +508,13 @@ exports.expressCreateServer = (hookName, {app}) => {
           name: settings.client_name || 'Pad',
         }), null, 2));
   });
+  // Remembered accounts (lib/accounts.js, slice 2): one browser script, loaded by the account chip and
+  // by the landings, signed in or not (preAuthorize lets /ep_solid_oidc/* through). no-cache: a
+  // fix must reach a returning browser at once; it is small and answers 304 when unchanged.
+  app.get(ep('accounts.js'), (req, res, next) => {
+    if (!ready) return next();
+    res.type('application/javascript').set('Cache-Control', 'no-cache').send(ACCOUNTS_JS);
+  });
   app.get(ep('logout'), (req, res, next) => {
     logger.debug(`Processing ${req.url}`);
     if (!ready) {
@@ -642,15 +651,23 @@ exports.exportedForTestingOnly = {
 
 // Who is signed in, and "Sign out", in the pad's toolbar and on the home page (lib/account.js).
 const account = require('./lib/account');
-const signedInWebId = (renderContext) => {
+const signedIn = (renderContext) => {
   const req = renderContext && renderContext.req;
   const info = req && req.session && req.session.ep_solid_oidc && req.session.ep_solid_oidc.userinfo;
-  return info && typeof info.webid === 'string' ? info.webid : null;
+  return info && typeof info.webid === 'string' ? info : null;
 };
 const addAccount = (tag, place) => (hookName, args) => {
   if (!ready) return;
-  const webId = signedInWebId(args.renderContext);
-  if (webId) args.content += account.accountHtml({webId, logoutUrl: endpointUrl('logout'), tag, place});
+  const info = signedIn(args.renderContext);
+  if (!info) return;
+  args.content += account.accountHtml({
+    webId: info.webid,
+    name: typeof info.name === 'string' ? info.name : '',
+    logoutUrl: endpointUrl('logout'),
+    scriptUrl: endpointUrl('accounts.js'),
+    tag,
+    place,
+  });
 };
 exports.eejsBlock_editbarMenuRight = addAccount('li', 'pad');
 exports.eejsBlock_indexWrapper = addAccount('div', 'home');
