@@ -81,3 +81,39 @@ describe('authnFailure: where a signed-out visitor goes', () => {
     expect(res.location).toBe(null);
   });
 });
+
+// Remembered accounts (slice 2, 2026-12-10): one script, reachable signed out, and the chip that
+// feeds it on signed-in pages.
+describe('remembered accounts: the script and the chip', () => {
+  beforeEach(() => {
+    t.setReadyForTesting(true);
+    t.setSettingsForTesting({base_url: 'https://pad.example/', prohibited_usernames: []});
+  });
+  it('serves /ep_solid_oidc/accounts.js as JavaScript, no-cache, and lets it through signed out', () => {
+    const routes = {};
+    plugin.expressCreateServer('x', {app: {get: (p, h) => { routes[p] = h; }}});
+    const sent = {};
+    const res = {
+      type: (v) => { sent.type = v; return res; },
+      set: (k, v) => { sent[k] = v; return res; },
+      send: (b) => { sent.body = b; return res; },
+    };
+    routes['/ep_solid_oidc/accounts.js']({}, res, () => { throw new Error('fell through'); });
+    expect(sent.type).toBe('application/javascript');
+    expect(sent['Cache-Control']).toBe('no-cache');
+    expect(sent.body).toContain('pad:identities');
+    expect(plugin.preAuthorize('preAuthorize', {req: {path: '/ep_solid_oidc/accounts.js'}})).toBe(true);
+  });
+  it('gives the chip the WebID, the profile name and the script', () => {
+    const args = {content: '', renderContext: {req: {session: {ep_solid_oidc: {userinfo: {
+      webid: 'https://pod.example/alice/profile/card#me', name: 'Alice'}}}}}};
+    plugin.eejsBlock_editbarMenuRight('eejsBlock_editbarMenuRight', args);
+    expect(args.content).toContain('data-webid="https://pod.example/alice/profile/card#me" data-name="Alice"');
+    expect(args.content).toContain('<script src="https://pad.example/ep_solid_oidc/accounts.js" defer></script>');
+  });
+  it('adds nothing signed out', () => {
+    const args = {content: '', renderContext: {req: {session: {}}}};
+    plugin.eejsBlock_indexWrapper('eejsBlock_indexWrapper', args);
+    expect(args.content).toBe('');
+  });
+});
