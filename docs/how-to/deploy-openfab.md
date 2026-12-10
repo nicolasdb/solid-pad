@@ -16,7 +16,7 @@ The first instance. Every step is kept here with what it found, so that once it 
 | Collective's WebID | `https://id.openfab.be/profile/card#me` (signs in at the issuer; `pim:storage` the pod) | the consent screen offers only this one |
 | What a member's `org:memberOf` must name | the collective IRI above (`collective.ttl#openfab`), not the WebID | `parseMemberOf` compares with the `sc:Collective` of `COLLECTIVE_URL` |
 | Image | `ghcr.io/nicolasdb/solid-pad:sha-<full commit>`, package public | anonymous pull of the manifest answers 200 |
-| Current image tag | `sha-d416412cf709e751f1023340e85bfc6853e8c6f4` (since 2026-12-10) | `PAD_TAG` in `/srv/pad-openfab/.env` |
+| Current image tag | `sha-6c51801775bac341fff204e622381285538e8463` (since 2026-12-10) | `PAD_TAG` in `/srv/pad-openfab/.env` |
 
 To check on a new server: the gateway network's name, the issuer (`solid:oidcIssuer` of the collective's WebID, not a guess from the pod's host), DNS, free memory.
 
@@ -100,6 +100,7 @@ First run: creates `/srv/pad-openfab/` with `compose.yml` and a `.env` (mode 600
 - 2026-12-07. **Skin not cached for 250 days**, gateway only: Etherpad sends `max-age=21600000` on `/static`, and the skin's `@import`ed `styles/skin.css` and `map.css` carry no `?v=`, so a new skin would not reach a returning browser. `sites/pad.caddy` sets `header @fresh >Cache-Control "no-cache"` on `/static/skins/solid-pad/*` (backup `/srv/gateway/pad.caddy.bak-2026-12-07b`, `caddy validate`, `caddy reload`; syntonie-gateway PR 10). Checked with curl: `skin.css` and `map.css` one `cache-control: no-cache`; other `/static` unchanged; `/signin` 200, `/api` `/admin` 404, `/p/test` 303; members.syntonie.be unchanged.
 - 2026-12-07. **PR 23, sign-out to the WebID choice** (with PR 22): both pads moved to `sha-f85c033b7a21e2d2a71c8f794f304edaea7e6bf4`. Checked: sign-out ends on `/signin?switch=1`, the landing signs in with `prompt=consent`, and the provider asks which WebID.
 - 2026-12-10. **login_hint deployed** (PR 26, with PR 27 docs): both pads moved to `sha-d416412cf709e751f1023340e85bfc6853e8c6f4`, by `pad-tag.sh` (run as `ssh -t <host> 'sudo sh ~/pad-tag.sh <dir> <tag>'`: without `-t`, sudo has no terminal for its password and nothing happens). Checked: `/ep_solid_oidc/login?issuer=…&login_hint=<WebID>` sends `login_hint` on to the provider; a provider on overlay 7.3.0-13 ticks that WebID on its consent page.
+- 2026-12-10. **Remembered accounts deployed** (PR 29, landing solid-ui PR 4): `pad-tag.sh /srv/pad-openfab sha-6c51801775bac341fff204e622381285538e8463`, then the landing rebuilt from solid-ui (`node scripts/build.mjs examples/openfab-pad <openfab-design-system>/skins/kit/skin.css <…>/tokens/fonts <out>`, stylesheet links made absolute under `/_landing/styles/`) and copied over `/srv/www/pad.openfab.be/_landing/` (backup `_landing.bak-2026-12-10`). Only the mount div and script differ from the old page. Checked: `accounts.js` 200 once healthy (~60 s); a list link (`issuer=<WebID>&prompt=consent`) sends `prompt=consent` and `login_hint` to the provider. Manual test 2m pending.
 
 ## Open points
 
