@@ -10,7 +10,7 @@ The step log of the MoM instance. The general steps are `set-up-a-pad.md`; OpenF
 | Default issuer | `https://pod.mapsofmaking.org/`, Client ID Document (no registered client); any Solid provider signs in |
 | Agent | mom-team's `intra-agent`, app token on pod.mapsofmaking.org, backoffice grant "edit" on `collective/snapshots/` |
 | Skin and landing | mapsofmaking/design-system `pad/` (`compose.override.yml`, `landing/`), checkout `/srv/mom-design-system` |
-| Current image tag | `sha-d416412cf709e751f1023340e85bfc6853e8c6f4` (since 2026-12-10), `PAD_TAG` in `.env` |
+| Current image tag | `sha-6c51801775bac341fff204e622381285538e8463` (since 2026-12-10), `PAD_TAG` in `.env` |
 
 ## Update
 
@@ -27,6 +27,7 @@ The step log of the MoM instance. The general steps are `set-up-a-pad.md`; OpenF
 - 2026-12-07. **End to end**: `pod.nicolasdb.eu/nicolas/profile/card#me` signed in through the landing (provider pod.nicolasdb.eu), entered (roster read by the agent), and the save button wrote pad `superMom` (revisions 4 and 9) to `mom-team.pod.mapsofmaking.org/collective/snapshots/pad/`. Before that, the collective's own WebID (`mom-team.pod.mapsofmaking.org/profile/card#me`), remembered by pod.mapsofmaking.org, was refused twice, as it should be (not a member): the same trap as OpenFab on 2026-12-06. Getting out took choosing pod.nicolasdb.eu on the landing: the refusal page's "switch account" went to `/?switch=1`, which Etherpad sent on to `/signin` without the `?switch`, so the provider was not asked to show its WebID choice (fix: solid-pad PR "sign-out to the WebID choice").
 - 2026-12-07. **That fix deployed** (PR 23, with PR 22): both pads moved to `sha-f85c033b7a21e2d2a71c8f794f304edaea7e6bf4`. Checked: sign-out ends on `/signin?switch=1`, and the provider asks which WebID.
 - 2026-12-10. **login_hint deployed** (PR 26, with PR 27 docs): both pads moved to `sha-d416412cf709e751f1023340e85bfc6853e8c6f4`, by `pad-tag.sh` (run as `ssh -t <host> 'sudo sh ~/pad-tag.sh <dir> <tag>'`: without `-t`, sudo has no terminal for its password and nothing happens). Checked: `/ep_solid_oidc/login?issuer=…&login_hint=<WebID>` sends `login_hint` on to the provider; a provider on overlay 7.3.0-13 ticks that WebID on its consent page.
+- 2026-12-10. **Remembered accounts deployed** (PR 29, landing design-system PR 24): `pad-tag.sh /srv/pad-mom sha-6c51801775bac341fff204e622381285538e8463` after `git -C /srv/mom-design-system pull` (the recreate picks up the new landing). Checked: `/ep_solid_oidc/accounts.js` 200, JavaScript, `no-cache`; `/signin` carries `#pad-accounts` and the script. Manual test 2m pending.
 
 ## Open
 
